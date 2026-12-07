@@ -12,3 +12,7 @@ Sur Music.app/
 # Logs & temporary files
 *.log
 *.tmp
+
+# Internal notes & analysis docs (keep only README.md)
+*.md
+!README.md
