@@ -14,6 +14,7 @@ Sur Music.app/
 *.log
 *.tmp
 
-# Internal notes & analysis docs (keep only README.md)
+# Internal notes & analysis docs (keep only README.md & CHANGELOG.md)
 *.md
 !README.md
+!CHANGELOG.md

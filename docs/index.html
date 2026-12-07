@@ -1035,6 +1035,86 @@
       margin-right: 8px;
     }
 
+    .changelog-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .changelog-head .section-head {
+      margin-bottom: 0;
+    }
+
+    .changelog-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .changelog-item {
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .changelog-item summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 22px 26px;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text);
+      user-select: none;
+    }
+
+    .changelog-item summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .changelog-item summary::after {
+      content: "+";
+      margin-left: auto;
+      color: var(--muted);
+      font-size: 22px;
+      font-weight: 500;
+      line-height: 1;
+      transition: transform 0.2s ease;
+    }
+
+    .changelog-item[open] summary::after {
+      content: "−";
+    }
+
+    .changelog-item[open] summary {
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .changelog-body {
+      padding: 22px 26px 26px;
+    }
+
+    .changelog-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .release-tag.muted-tag {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--muted);
+      border-color: rgba(255, 255, 255, 0.12);
+    }
+
     .dev-card {
       border-radius: var(--radius-lg);
       padding: 32px;
@@ -1624,64 +1704,103 @@
     </section>
     <!-- Release Notes -->
     <section id="release-notes">
-      <div class="section-head">
-        <div class="section-eyebrow">Changelog</div>
-        <h2>Release Notes</h2>
-        <p>Everything included in the latest macOS release of Sur Music.</p>
+      <div class="changelog-head">
+        <div class="section-head">
+          <div class="section-eyebrow">Changelog</div>
+          <h2>What&rsquo;s New</h2>
+          <p>Full release history for Sur Music on macOS, including previous versions.</p>
+        </div>
+        <a class="btn btn-glass" href="https://github.com/aneesh-1999/sur-music/blob/main/CHANGELOG.md" target="_blank"
+          rel="noopener noreferrer">Full changelog</a>
       </div>
 
-      <div class="release-card glass">
-        <div class="release-header">
-          <div>
-            <span class="release-tag">v1.1.0 &middot; Latest Release</span>
-            <h3 style="font-size:20px;margin-top:8px;">Sur Music for macOS (Apple Silicon &amp; Intel)</h3>
+      <div class="changelog-list">
+        <details class="changelog-item glass" open>
+          <summary>
+            <span>Version 1.1.0</span>
+            <span class="release-tag">Latest</span>
+          </summary>
+          <div class="changelog-body">
+            <div class="changelog-meta">
+              <p style="font-size:14px;color:var(--muted);">Sur Music for macOS (Apple Silicon &amp; Intel)</p>
+              <a class="btn btn-primary"
+                href="https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.dmg">Get Sur
+                Music v1.1.0</a>
+            </div>
+            <div class="release-grid">
+              <div class="release-group">
+                <h4>What&rsquo;s New in v1.1.0</h4>
+                <ul>
+                  <li>Word-by-word karaoke lyrics from LRCLIB with smooth 60fps progress highlighting</li>
+                  <li>Optimized Now Playing Video playback with smart seek-thrashing &amp; buffering protection</li>
+                  <li>Exact playback timeline save &amp; resume across app restarts</li>
+                  <li>Built-in GitHub Releases App Updater in Settings &amp; redesigned About / Developer card</li>
+                </ul>
+              </div>
+              <div class="release-group">
+                <h4>Liquid Glass &amp; Interface</h4>
+                <ul>
+                  <li>Logo-free orbital Liquid Glass sonic ring &amp; equalizer loader with shimmer skeletons</li>
+                  <li>Cleaner Liquid Glass sidebar with clutter-free navigation &amp; polished Settings</li>
+                  <li>Official Website link &amp; Developer profile in Settings &rarr; About Sur Music</li>
+                  <li>Updated macOS bundle (<code>CFBundleShortVersionString</code> 1.1.0) &amp; DMG installer</li>
+                </ul>
+              </div>
+            </div>
           </div>
-          <a class="btn btn-primary"
-            href="https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.dmg">Get Sur Music
-            v1.1.0</a>
-        </div>
+        </details>
 
-        <div class="release-grid">
-          <div class="release-group">
-            <h4>What's New in v1.1.0</h4>
-            <ul>
-              <li>Word-by-word karaoke lyrics from LRCLIB with smooth 60fps progress highlighting</li>
-              <li>Optimized Now Playing Video playback with smart seek-thrashing &amp; buffering protection</li>
-              <li>Exact playback timeline save &amp; resume across app restarts</li>
-              <li>Built-in GitHub Releases App Updater in Settings &amp; redesigned About / Developer card</li>
-            </ul>
+        <details class="changelog-item glass">
+          <summary>
+            <span>Version 1.0.0</span>
+            <span class="release-tag muted-tag">Initial Public Release</span>
+          </summary>
+          <div class="changelog-body">
+            <div class="changelog-meta">
+              <p style="font-size:14px;color:var(--muted);">Sur Music for macOS (Apple Silicon &amp; Intel)</p>
+              <a class="btn btn-glass" href="https://github.com/aneesh-1999/sur-music/releases/tag/v1.0.0"
+                target="_blank" rel="noopener noreferrer">View v1.0.0 Release</a>
+            </div>
+            <div class="release-grid">
+              <div class="release-group">
+                <h4>Audio &amp; Playback</h4>
+                <ul>
+                  <li>10-Band Parametric Equalizer (AVAudioUnitEQ) with genre &amp; headphone AutoEQ presets</li>
+                  <li>Equal-power cos/sin crossfade (Off / 2s / 3s / 5s / 8s) with pre-buffered queue transitions</li>
+                  <li>Last-played track session restore in the bottom Now Playing bar</li>
+                  <li>Playback speed (0.75x - 1.5x), sleep timer, macOS media keys &amp; system volume sync</li>
+                </ul>
+              </div>
+              <div class="release-group">
+                <h4>Liquid Glass &amp; Appearance</h4>
+                <ul>
+                  <li>5 Surface Themes: System, Dark, Plain Black (#000000 OLED), Midnight Glass &amp; Light</li>
+                  <li>5 Live Accent Colors: Electric Violet, Aurora Teal, Sunset Coral, Cobalt Blue &amp; Crimson</li>
+                  <li>iOS 27-inspired Liquid Glass sidebar icons, skeleton loaders &amp; brand waveform loader</li>
+                  <li>Animated Motion Canvas clips and smooth blurred artwork backdrops</li>
+                </ul>
+              </div>
+              <div class="release-group">
+                <h4>Lyrics, Artists &amp; Discovery</h4>
+                <ul>
+                  <li>LRCLIB time-synced lyrics with per-track +/- 250ms timing offset &amp; click-to-seek</li>
+                  <li>Standalone Share Lyric Card window with 3x PNG export &amp; clipboard copy</li>
+                  <li>Follow Artists &amp; full UC... channel song catalog on Artist pages</li>
+                  <li>Public Playlist Importer (Spotify URLs, Apple Music URLs, CSV / TXT / M3U)</li>
+                </ul>
+              </div>
+              <div class="release-group">
+                <h4>Stats, Onboarding &amp; Backup</h4>
+                <ul>
+                  <li>Listening Statistics dashboard with Top Artists, Top Tracks, Top Albums &amp; listening time</li>
+                  <li>First-install welcome screen (&ldquo;What should we call you?&rdquo;) with personalized Home greeting</li>
+                  <li>Lightweight .surmusicbackup export/restore (no audio blobs) with 1-tap re-download</li>
+                  <li>Drag-to-install Sur-Music-macOS.dmg package</li>
+                </ul>
+              </div>
+            </div>
           </div>
-
-          <div class="release-group">
-            <h4>Liquid Glass &amp; Interface</h4>
-            <ul>
-              <li>Logo-free orbital Liquid Glass sonic ring &amp; equalizer loader with shimmer skeletons</li>
-              <li>5 Surface Themes (System, Dark, Plain Black OLED, Midnight Glass &amp; Light) &amp; 5 Accent Colors</li>
-              <li>Cleaner Liquid Glass sidebar with clutter-free navigation &amp; polished Settings</li>
-              <li>Animated Motion Canvas clips and smooth blurred artwork backdrops</li>
-            </ul>
-          </div>
-
-          <div class="release-group">
-            <h4>Audio, EQ &amp; Lyrics</h4>
-            <ul>
-              <li>10-Band Parametric Equalizer (AVAudioUnitEQ) with genre &amp; headphone AutoEQ presets</li>
-              <li>Equal-power cos/sin crossfade (Off / 2s / 3s / 5s / 8s) with pre-buffered queue transitions</li>
-              <li>Per-track +/- 250ms lyric timing offset, click-to-seek &amp; 3x PNG Share Lyric Card export</li>
-              <li>Playback speed (0.75x - 1.5x), sleep timer, macOS media keys &amp; system volume sync</li>
-            </ul>
-          </div>
-
-          <div class="release-group">
-            <h4>Discovery, Stats &amp; Backup</h4>
-            <ul>
-              <li>Follow Artists, Artist Radio, Mood Filter Chips &amp; Public Playlist Importer (Spotify, Apple Music, CSV/M3U)</li>
-              <li>Listening Statistics dashboard with Top Artists, Top Tracks, Top Albums &amp; listening time</li>
-              <li>Lightweight .surmusicbackup export/restore (no audio blobs) with 1-tap re-download</li>
-              <li>Drag-to-install Sur-Music-macOS.dmg package</li>
-            </ul>
-          </div>
-        </div>
+        </details>
       </div>
     </section>
 
