@@ -817,9 +817,70 @@
       .bento, .steps-grid { grid-template-columns: 1fr 1fr; }
       .nav-links { display: none; }
     }
-    @media (max-width: 600px) {
-      .bento, .steps-grid { grid-template-columns: 1fr; }
-      .hero { padding-top: 44px; }
+    @media (max-width: 960px) {
+      .scroll-showcase {
+        grid-template-columns: 1fr;
+        gap: 18px;
+      }
+      .macbook-sticky {
+        position: relative;
+        top: 0;
+        order: -1;
+      }
+      .story-steps {
+        flex-direction: row;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        -webkit-overflow-scrolling: touch;
+        gap: 12px;
+        padding: 4px 2px 10px;
+        scrollbar-width: none;
+      }
+      .story-steps::-webkit-scrollbar { display: none; }
+      .story-step {
+        flex: 0 0 82%;
+        scroll-snap-align: center;
+        padding: 16px 18px;
+      }
+      .story-step.active { transform: none; }
+      .showcase-tabs {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        justify-content: flex-start;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 4px;
+        scrollbar-width: none;
+      }
+      .showcase-tabs::-webkit-scrollbar { display: none; }
+      .tab-btn { flex-shrink: 0; }
+    }
+    @media (max-width: 640px) {
+      .container { padding: 0 14px; }
+      header { padding: 0 12px; margin-top: 10px; top: 10px; }
+      .nav { padding: 8px 12px; gap: 10px; }
+      .brand { font-size: 15.5px; }
+      .brand img { width: 26px; height: 26px; }
+      .nav-actions .btn { padding: 8px 13px; font-size: 12.5px; }
+      .bento, .steps-grid { grid-template-columns: 1fr; gap: 14px; }
+      section { padding: 48px 0; }
+      .hero { padding: 34px 0 28px; }
+      .hero-cta .btn { width: 100%; }
+      .theme-bar { border-radius: 20px; padding: 10px 12px; margin-bottom: 26px; }
+      .showcase-wrap { padding: 12px 10px 16px; border-radius: 20px; }
+      .macbook-lid { padding: 8px 8px 7px; border-radius: 13px 13px 4px 4px; }
+      .macbook-camera { width: 4px; height: 4px; top: 3px; }
+      .macbook-base { margin: 0; height: 10px; }
+      .macbook-notch { width: 68px; height: 4px; }
+      .release-card, .dev-card, .card { padding: 18px 16px; min-width: 0; }
+      .release-group { min-width: 0; }
+      .dev-info { flex: 1 1 100%; min-width: 0; }
+      .dev-links .btn { flex: 1 1 auto; }
+      .lightbox { padding: 14px; }
+      .lightbox img { max-width: 96vw; max-height: 70vh; }
+      .lightbox-bar { flex-wrap: wrap; justify-content: center; gap: 8px; }
+    }
+    @media (max-width: 460px) {
+      .nav-actions .btn-glass { display: none; }
     }
   </style>
 </head>
@@ -1323,25 +1384,38 @@
       step.addEventListener('click', () => activateShowcase(idx));
     });
 
-    // Scroll-driven showcase updates as user scrolls through story steps
-    const stepObserver = new IntersectionObserver((entries) => {
-      let bestEntry = null;
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          if (!bestEntry || entry.intersectionRatio > bestEntry.intersectionRatio) {
-            bestEntry = entry;
+    // Scroll-driven showcase updates (vertical on desktop, horizontal swipe on mobile)
+    const storyContainer = document.querySelector('.story-steps');
+    let stepObserver = null;
+
+    function setupStepObserver() {
+      if (stepObserver) stepObserver.disconnect();
+      const isMobile = window.innerWidth <= 960;
+      stepObserver = new IntersectionObserver((entries) => {
+        let bestEntry = null;
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            if (!bestEntry || entry.intersectionRatio > bestEntry.intersectionRatio) {
+              bestEntry = entry;
+            }
           }
         }
-      }
-      if (bestEntry) {
-        const idx = Number(bestEntry.target.dataset.index);
-        if (!Number.isNaN(idx)) activateShowcase(idx);
-      }
-    }, {
-      rootMargin: '-30% 0px -35% 0px',
-      threshold: [0.25, 0.55, 0.85]
+        if (bestEntry) {
+          const idx = Number(bestEntry.target.dataset.index);
+          if (!Number.isNaN(idx)) activateShowcase(idx);
+        }
+      }, {
+        root: isMobile ? storyContainer : null,
+        rootMargin: isMobile ? '0px -15% 0px -15%' : '-30% 0px -35% 0px',
+        threshold: [0.3, 0.6, 0.85]
+      });
+      storySteps.forEach(step => stepObserver.observe(step));
+    }
+    setupStepObserver();
+    window.addEventListener('resize', () => {
+      clearTimeout(window.__resizeTimer);
+      window.__resizeTimer = setTimeout(setupStepObserver, 200);
     });
-    storySteps.forEach(step => stepObserver.observe(step));
 
     // Smooth scroll-reveal animation for cards and sections
     const revealTargets = document.querySelectorAll('.card, .release-card, .dev-card, .section-head');
