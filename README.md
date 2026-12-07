@@ -1,43 +1,63 @@
-# Sur Music
+<p align="center">
+  <img src="Resources/logo.png" alt="Sur Music Logo" width="128" height="128" />
+</p>
 
-A native **macOS** music player and streaming client built in **Swift + SwiftUI** with an **iOS 27-inspired Liquid Glass** interface, **Electric Violet (`#7C5CFF`)** default accent, spatial audio equalizer, time-synced lyrics, and lightweight library backup/restore.
+<h1 align="center">Sur Music</h1>
+
+<p align="center">
+  A native <strong>macOS</strong> music player and streaming client built in <strong>Swift + SwiftUI</strong> with an iOS 27-inspired Liquid Glass interface, Electric Violet (<code>#7C5CFF</code>) accent, 10-band spatial EQ, time-synced lyrics, and lightweight backup/restore.
+</p>
+
+<p align="center">
+  <a href="https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.zip"><strong>Download Sur Music v1.0.0 (macOS)</strong></a>
+  &nbsp;&middot;&nbsp;
+  <a href="https://github.com/aneesh-1999/sur-music/releases">All Releases</a>
+</p>
 
 ---
 
-## ✨ Key Features
+## Install (Pre-Built macOS App)
 
-### 🎧 Playback & Audio Engine
+1. Download **[Sur-Music-macOS.zip](https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.zip)** from the latest release.
+2. Unzip `Sur-Music-macOS.zip` and drag **`Sur Music.app`** into your **Applications** folder.
+3. Open **Sur Music** (if macOS Gatekeeper asks on first launch, right-click `Sur Music.app` and choose **Open**).
+
+---
+
+## Key Features
+
+### Playback & Audio Engine
 - **Online Streaming & Local Library**: Stream songs seamlessly or import local audio (`MP3`, `M4A`, `AAC`, `WAV`, `AIFF`, `FLAC`, `ALAC`, `CAF`) via folder/file picker or drag-and-drop.
 - **10-Band Parametric Equalizer & AutoEQ Presets**: Built-in `AVAudioUnitEQ` engine (`32 Hz` to `16 kHz`) with genre presets and headphone AutoEQ profiles (AirPods Pro, Sony WH-1000XM5, Sennheiser HD 650, and more).
 - **Smooth Equal-Power Crossfade**: Configurable `Off / 2s / 3s / 5s / 8s` overlapping `cos`/`sin` crossfade between tracks.
-- **Pre-Buffered Queue & Playback Controls**: Pre-warms upcoming tracks for instant transitions, supports **Shuffle**, **Repeat (Off / All / One)**, **Playback Speed** (`0.75× – 1.5×`), **Sleep Timer**, **macOS Media Keys** (`MPRemoteCommandCenter`), and **System Volume Sync**.
+- **Pre-Buffered Queue & Playback Controls**: Pre-warms upcoming tracks for instant transitions, supports **Shuffle**, **Repeat (Off / All / One)**, **Playback Speed** (`0.75x - 1.5x`), **Sleep Timer**, **macOS Media Keys** (`MPRemoteCommandCenter`), and **System Volume Sync**.
 - **Session Resume**: Automatically restores your last played track into the bottom Now Playing bar on relaunch.
 
-### 🎨 Modern Liquid Glass UI & Themes
-- **5 Surface Themes**: Switch live in **Settings → Appearance** between **System**, **Dark**, **Plain Black** (`#000000` OLED), **Midnight Glass**, and **Light**.
+### Modern Liquid Glass UI & Themes
+- **5 Surface Themes**: Switch live in **Settings -> Appearance** between **System**, **Dark**, **Plain Black** (`#000000` OLED), **Midnight Glass**, and **Light**.
 - **5 Accent Colors**: **Electric Violet (`#7C5CFF`)**, **Aurora Teal (`#00D2B8`)**, **Sunset Coral (`#FF6B35`)**, **Cobalt Blue (`#3B82F6`)**, and **Crimson (`#FA243C`)**.
-- **iOS 27 Liquid Glass Skeleton Loaders & Sidebar**: Shimmering glass placeholders while loading Home, Search, and Artist pages, plus rounded-squircle Liquid Glass sidebar icons.
+- **Liquid Glass Skeleton Loaders & Sidebar**: Shimmering glass placeholders while loading Home, Search, and Artist pages, plus rounded-squircle Liquid Glass sidebar icons.
 - **Animated Motion Canvas**: Displays looping motion artwork clips (Apple Music / Spotify / Tidal) behind Now Playing when available, with an animated blurred artwork backdrop.
 
-### 📝 Time-Synced Lyrics & Shareable Quote Cards
+### Time-Synced Lyrics & Shareable Quote Cards
 - **LRCLIB Time-Synced Lyrics**: Depth-of-field blur, active-line glow, auto-scroll, and click-to-seek.
-- **Per-Track Timing Offset (`±250ms`)**: Fine-tune lyric sync per song from the hover-revealed toolbar (auto-hides after 3.5s).
-- **Shareable Lyric Quote Card PNG**: Select 1–4 lyric lines (or quick-share any hovered line) to export a high-resolution `3×` PNG or copy directly to the macOS clipboard across 4 themes (**Artwork**, **Midnight**, **Crimson**, **Light**).
+- **Per-Track Timing Offset (+/- 250ms)**: Fine-tune lyric sync per song from the hover-revealed toolbar (auto-hides after 3.5s).
+- **Shareable Lyric Quote Card PNG**: Select 1-4 lyric lines (or quick-share any hovered line) to export a high-resolution `3x` PNG or copy directly to the macOS clipboard across 4 themes (**Artwork**, **Midnight**, **Crimson**, **Light**).
 
-### 🧭 Discovery, Artists, Playlists & Stats
-- **Personalized Home**: Real `FEmusic_home` & `FEmusic_charts` feeds, **Mood Filter Chips** (`All`, `Energize`, `Relax`, `Workout`, `Focus`, `Feel Good`, `Party`, `Commute`), **Jump Back In**, **Following** artists, **Made for You** mixes, **Quick Picks**, and **Listening Stats** strip.
+### Discovery, Artists, Playlists & Stats
+- **Personalized Home**: `FEmusic_home` & `FEmusic_charts` feeds, **Mood Filter Chips** (`All`, `Energize`, `Relax`, `Workout`, `Focus`, `Feel Good`, `Party`, `Commute`), **Jump Back In**, **Following** artists, **Made for You** mixes, **Quick Picks**, and **Listening Stats** strip.
 - **Artist Pages**: Full artist catalog resolution (`UC...` channel browse + "Show all" songs endpoint), **Follow / Following** toggle that shapes Home recommendations, **Artist Radio**, **Albums & Singles**, and **Similar Artists**.
 - **Public Playlist Importer**: Import public **Spotify** playlists, **Apple Music** playlists, or **CSV / TXT / M3U** track lists directly into Sur Music playlists.
 - **Listening Statistics**: Ranked **Top Artists**, **Top Tracks**, **Top Albums**, **Total Plays**, and **Listening Time** across **All Time**, **Recent**, and **Favorites**.
 
-### 💾 Offline Downloads, Onboarding & Backup/Restore
+### Offline Downloads, Onboarding & Backup/Restore
 - **Offline `.m4a` Downloads**: Download online tracks for offline listening in the **Downloaded** tab.
-- **First-Install Onboarding**: Prompts for your display name (*"What should we call you?"*) and lets you **Start Fresh** or **Restore Backup…**.
+- **First-Install Onboarding**: Prompts for your display name (*"What should we call you?"*) and lets you **Start Fresh** or **Restore Backup...**.
 - **Lightweight Backup & Restore**: Export/restore `.surmusicbackup` JSON containing favorites, followed artists, playlists, listening stats/history, searches, display name, and preferences — without bundling downloaded audio files. Restored offline songs appear in **Downloaded** for 1-tap re-download.
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
 ```text
 AppleMusicClone/
@@ -45,7 +65,8 @@ AppleMusicClone/
 ├── build_app.sh                 # Builds release binary, bundles Resources & Info.plist, codesigns Sur Music.app
 ├── generate_icon.swift          # Generates macOS AppIcon.icns
 ├── Resources/
-│   └── AppIcon.icns
+│   ├── AppIcon.icns
+│   └── logo.png
 └── Sources/AppleMusicClone/
     ├── AppleMusicCloneApp.swift # App entry point & menu commands
     ├── Models/
@@ -63,7 +84,7 @@ AppleMusicClone/
     └── Views/
         ├── ArtworkView.swift            # Liquid Glass modifier, AccentTheme color, cached artwork
         ├── CanvasMotionView.swift       # Looping AVPlayerLayer canvas renderer
-        ├── ContentView.swift            # Main shell, iOS 27 Liquid Glass sidebar, surface themes
+        ├── ContentView.swift            # Main shell, Liquid Glass sidebar, surface themes
         ├── EqualizerView.swift          # 10-band EQ & preset controls
         ├── ExpandedNowPlayingView.swift # Full-screen Now Playing (Artwork / Video / Lyrics / Up Next)
         ├── FavoritesView.swift          # Liquid Glass Favorites collection
@@ -83,19 +104,18 @@ AppleMusicClone/
 
 ---
 
-## 🛠️ Build & Run
+## Build from Source
 
 ### Requirements
 - **macOS 14.0+** (Sonoma or newer)
 - **Xcode 15+** / **Swift 5.9+**
 
-### Run with SwiftPM
+### Commands
 ```bash
+# Build release binary
 swift build -c release
-```
 
-### Build, Sign & Package `Sur Music.app`
-```bash
+# Package & codesign Sur Music.app
 ./build_app.sh
 cp -R "Sur Music.app" "/Applications/Sur Music.app"
 open "/Applications/Sur Music.app"
