@@ -40,7 +40,17 @@
 
 1. Download **[Sur-Music-macOS.dmg](https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.dmg)** (or **[Sur-Music-macOS.zip](https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.zip)**) from the latest release.
 2. Double-click `Sur-Music-macOS.dmg` and drag **`Sur Music.app`** onto the **Applications** folder icon.
-3. Open **Sur Music** from Applications (if macOS Gatekeeper asks on first launch, right-click `Sur Music.app` and choose **Open**).
+3. Open **Sur Music** from Applications.
+
+### If macOS Blocks the App (Gatekeeper / Privacy)
+
+Because Sur Music is independently signed without a paid Apple Developer ID, macOS may show *"Sur Music cannot be opened"*:
+
+- **Option 1 (System Settings)**: Try opening **Sur Music** once, then open **System Settings -> Privacy & Security**, scroll to **Security**, and click **Open Anyway**.
+- **Option 2 (Terminal)**: Run this command after dragging `Sur Music.app` into `/Applications`:
+  ```bash
+  xattr -cr "/Applications/Sur Music.app"
+  ```
 
 ---
 

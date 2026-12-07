@@ -60,19 +60,104 @@
       width: 620px; height: 620px;
       top: -180px; left: -120px;
       background: var(--accent);
+      animation: orbFloat 14s ease-in-out infinite alternate;
     }
     .orb-2 {
       width: 520px; height: 520px;
       bottom: -140px; right: -120px;
       background: var(--accent);
       opacity: 0.22;
+      animation: orbFloat 18s ease-in-out infinite alternate-reverse;
+    }
+    @keyframes orbFloat {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(45px, -35px) scale(1.08); }
+    }
+
+    /* Floating Music Notes & Sonic Equalizer */
+    .floating-notes {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+    .music-note {
+      position: absolute;
+      color: var(--accent);
+      opacity: 0.14;
+      font-size: 26px;
+      animation: noteFloat 12s ease-in-out infinite;
+      filter: drop-shadow(0 0 12px var(--accent-glow));
+    }
+    .note-1 { left: 8%; top: 24%; animation-delay: 0s; font-size: 28px; }
+    .note-2 { right: 10%; top: 18%; animation-delay: -3.5s; font-size: 22px; }
+    .note-3 { left: 14%; top: 68%; animation-delay: -6.5s; font-size: 20px; }
+    .note-4 { right: 12%; top: 62%; animation-delay: -9s; font-size: 30px; }
+    @keyframes noteFloat {
+      0%, 100% { transform: translateY(0) rotate(-6deg); opacity: 0.10; }
+      50% { transform: translateY(-28px) rotate(8deg); opacity: 0.24; }
+    }
+
+    .sonic-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 16px 8px 10px;
+      border-radius: 999px;
+      margin-bottom: 22px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .vinyl-spin {
+      width: 26px; height: 26px;
+      border-radius: 50%;
+      background: conic-gradient(from 0deg, #1a1c24, #333747, #12141a, var(--accent), #1a1c24);
+      border: 1.5px solid rgba(255,255,255,0.28);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: spinSlow 4.5s linear infinite;
+      box-shadow: 0 0 14px var(--accent-glow);
+    }
+    .vinyl-spin::after {
+      content: "";
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: #fff;
+    }
+    @keyframes spinSlow {
+      to { transform: rotate(360deg); }
+    }
+
+    .eq-visualizer {
+      display: inline-flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 4px;
+      height: 36px;
+      padding: 8px 18px;
+      border-radius: 999px;
+      margin-bottom: 24px;
+    }
+    .eq-bar {
+      width: 3.5px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #ffffff 0%, var(--accent) 100%);
+      box-shadow: 0 0 10px var(--accent-glow);
+      animation: eqDance 1.15s ease-in-out infinite;
+    }
+    @keyframes eqDance {
+      0%, 100% { height: 6px; opacity: 0.55; }
+      50% { height: 22px; opacity: 1; }
     }
     body.plain-black .ambient-orb { opacity: 0.14; }
 
     .container {
       position: relative;
       z-index: 1;
-      max-width: 1160px;
+      max-width: 1280px;
       margin: 0 auto;
       padding: 0 24px;
     }
@@ -262,10 +347,10 @@
       cursor: pointer;
     }
 
-    /* Showcase Stage */
+    /* Showcase Stage + MacBook Frame */
     .showcase-wrap {
       border-radius: 26px;
-      padding: 14px;
+      padding: 18px 22px 26px;
       position: relative;
     }
     .showcase-tabs {
@@ -273,7 +358,7 @@
       flex-wrap: wrap;
       justify-content: center;
       gap: 8px;
-      margin-bottom: 16px;
+      margin-bottom: 20px;
     }
     .tab-btn {
       padding: 7px 15px;
@@ -292,10 +377,34 @@
       color: #fff;
       box-shadow: 0 6px 18px var(--accent-glow);
     }
+    .macbook {
+      width: 100%;
+      max-width: 100%;
+      margin: 0 auto;
+    }
+    .macbook-lid {
+      position: relative;
+      background: linear-gradient(180deg, #1b1d24 0%, #0d0e12 100%);
+      border-radius: 22px 22px 8px 8px;
+      padding: 16px 16px 14px;
+      border: 1.5px solid rgba(255,255,255,0.18);
+      box-shadow: 0 28px 65px rgba(0, 0, 0, 0.65), 0 0 80px var(--accent-soft);
+    }
+    .macbook-camera {
+      position: absolute;
+      top: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #2b303d;
+      box-shadow: inset 0 0 2px rgba(0,0,0,0.9);
+    }
     .screen-frame {
-      border-radius: 18px;
+      border-radius: 10px;
       overflow: hidden;
-      border: 1px solid rgba(255,255,255,0.14);
+      border: 1px solid rgba(255,255,255,0.08);
       background: #000;
       aspect-ratio: 16 / 10;
       display: flex;
@@ -308,6 +417,31 @@
       object-fit: cover;
       display: block;
       transition: opacity 0.25s ease;
+    }
+    .macbook-base {
+      position: relative;
+      height: 16px;
+      margin: 0 -24px;
+      background: linear-gradient(180deg, #3b3e48 0%, #1c1e24 65%, #111216 100%);
+      border-radius: 2px 2px 14px 14px;
+      border-top: 1px solid rgba(255,255,255,0.22);
+      box-shadow: 0 12px 26px rgba(0,0,0,0.55);
+    }
+    .macbook-notch {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 110px;
+      height: 6px;
+      background: #14161c;
+      border-radius: 0 0 6px 6px;
+      border: 1px solid rgba(255,255,255,0.12);
+      border-top: none;
+    }
+    @media (max-width: 700px) {
+      .macbook-base { margin: 0 -6px; height: 12px; }
+      .macbook-lid { padding: 10px 10px 8px; border-radius: 14px 14px 4px 4px; }
     }
 
     /* Sections */
@@ -394,6 +528,270 @@
       box-shadow: 0 4px 14px var(--accent-glow);
     }
 
+    /* Smooth Crossfade & Scroll Reveal Animations */
+    .screen-frame {
+      position: relative;
+    }
+    .screen-frame img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: opacity 0.48s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .screen-frame img.hidden-layer {
+      opacity: 0;
+      transform: scale(1.025);
+      pointer-events: none;
+    }
+    .screen-frame img.visible-layer {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .scroll-showcase {
+      display: grid;
+      grid-template-columns: 0.72fr 1.65fr;
+      gap: 28px;
+      align-items: start;
+      text-align: left;
+      margin-top: 12px;
+    }
+    .story-steps {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .story-step {
+      padding: 20px 22px;
+      border-radius: 20px;
+      border: 1px solid rgba(255,255,255,0.08);
+      background: rgba(255,255,255,0.025);
+      cursor: pointer;
+      opacity: 0.52;
+      transform: translateX(0);
+      transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .story-step:hover {
+      opacity: 0.85;
+      background: rgba(255,255,255,0.05);
+    }
+    .story-step.active {
+      opacity: 1;
+      background: linear-gradient(135deg, rgba(255,255,255,0.10), rgba(255,255,255,0.04));
+      border-color: var(--accent);
+      box-shadow: 0 14px 34px rgba(0,0,0,0.35), 0 0 28px var(--accent-soft);
+      transform: translateX(6px);
+    }
+    .story-step-tag {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+    .story-step h3 {
+      font-size: 17px;
+      font-weight: 700;
+      margin-bottom: 5px;
+    }
+    .story-step p {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .macbook-sticky {
+      position: sticky;
+      top: 108px;
+    }
+
+    .reveal {
+      opacity: 0;
+      transform: translateY(24px);
+      transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .reveal.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Fullscreen Screenshot Lightbox */
+    .screen-frame {
+      cursor: zoom-in;
+    }
+    .expand-hint {
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      z-index: 3;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #fff;
+      background: rgba(10, 12, 18, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      backdrop-filter: blur(12px);
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      pointer-events: none;
+    }
+    .screen-frame:hover .expand-hint {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 999;
+      background: rgba(0, 0, 0, 0.88);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    .lightbox.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .lightbox img {
+      max-width: 94vw;
+      max-height: 82vh;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.75);
+      object-fit: contain;
+    }
+    .lightbox-bar {
+      margin-top: 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .lightbox-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text);
+      padding: 0 8px;
+    }
+
+    @media (max-width: 960px) {
+      .scroll-showcase { grid-template-columns: 1fr; }
+      .macbook-sticky { position: relative; top: 0; order: -1; }
+      .story-step.active { transform: none; }
+    }
+
+    /* Release Notes & Developer */
+    .release-card {
+      border-radius: var(--radius-lg);
+      padding: 28px;
+    }
+    .release-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+    .release-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(255,255,255,0.16);
+      color: var(--accent);
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .release-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .release-group h4 {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: var(--text);
+    }
+    .release-group ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .release-group li::before {
+      content: "•";
+      color: var(--accent);
+      font-weight: 700;
+      margin-right: 8px;
+    }
+
+    .dev-card {
+      border-radius: var(--radius-lg);
+      padding: 32px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 28px;
+    }
+    .dev-info {
+      flex: 1 1 420px;
+    }
+    .dev-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+    .dev-info h3 {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 10px;
+    }
+    .dev-info p {
+      color: var(--muted);
+      font-size: 14.5px;
+      max-width: 560px;
+      margin-bottom: 18px;
+    }
+    .dev-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .dev-links .btn {
+      padding: 8px 15px;
+      font-size: 12.5px;
+    }
+    @media (max-width: 760px) {
+      .release-grid { grid-template-columns: 1fr; }
+    }
+
     /* Footer */
     footer {
       border-top: 1px solid rgba(255,255,255,0.1);
@@ -430,6 +828,12 @@
     <div class="ambient-orb orb-1"></div>
     <div class="ambient-orb orb-2"></div>
   </div>
+  <div class="floating-notes" aria-hidden="true">
+    <span class="music-note note-1">&#9835;</span>
+    <span class="music-note note-2">&#9834;</span>
+    <span class="music-note note-3">&#9835;</span>
+    <span class="music-note note-4">&#9833;</span>
+  </div>
 
   <header>
     <nav class="nav glass">
@@ -441,13 +845,15 @@
       <div class="nav-links">
         <a href="#preview">Preview</a>
         <a href="#features">Features</a>
+        <a href="#release-notes">Release Notes</a>
         <a href="#install">Install</a>
-        <a href="#credits">Credits</a>
+        <a href="#developer">Developer</a>
+        <a href="#support">Feedback</a>
       </div>
 
       <div class="nav-actions">
         <a class="btn btn-glass" href="https://github.com/aneesh-1999/sur-music" target="_blank" rel="noopener">GitHub</a>
-        <a class="btn btn-primary" href="https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.dmg">Download DMG</a>
+        <a class="btn btn-primary" href="https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.dmg">Get Sur Music</a>
       </div>
     </nav>
   </header>
@@ -455,22 +861,14 @@
   <main class="container">
     <!-- Hero -->
     <section class="hero">
-      <div class="pill-badge glass">
-        <span class="pill-dot"></span>
-        <span>v1.0.0 for macOS 14+ &middot; SwiftUI &amp; Liquid Glass</span>
-      </div>
-
-      <h1>Your Music. <span class="gradient-text">Liquid Glass</span> on macOS.</h1>
+      <h1>Open Source. <span class="gradient-text">Built for Music</span> on Mac.</h1>
       <p class="hero-sub">
-        Stream millions of songs or play your local lossless library with a 10-band parametric EQ, equal-power crossfade, time-synced lyrics, and lightweight backup.
+        A free, open-source native SwiftUI music player for macOS — crafted with Liquid Glass, studio-grade 10-band EQ, smooth crossfade, synced lyrics, and zero subscriptions.
       </p>
 
       <div class="hero-cta">
         <a class="btn btn-primary" href="https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.dmg">
-          Download Sur-Music-macOS.dmg
-        </a>
-        <a class="btn btn-glass" href="https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.zip">
-          Download ZIP
+          Get Sur Music for Mac
         </a>
         <a class="btn btn-glass" href="https://github.com/aneesh-1999/sur-music" target="_blank" rel="noopener">
           View Source
@@ -488,19 +886,71 @@
         <button class="surface-toggle" id="surfaceToggle">Plain Black: Off</button>
       </div>
 
-      <!-- Interactive App Screen Showcase -->
+      <!-- Scroll-Driven MacBook Showcase -->
       <div id="preview" class="showcase-wrap glass">
         <div class="showcase-tabs">
-          <button class="tab-btn active" data-src="assets/home.png">Home</button>
-          <button class="tab-btn" data-src="assets/home-full.png">Home Full</button>
-          <button class="tab-btn" data-src="assets/now-playing.png">Now Playing</button>
-          <button class="tab-btn" data-src="assets/lyrics.png">Synced Lyrics</button>
-          <button class="tab-btn" data-src="assets/video-player.png">Music Video</button>
-          <button class="tab-btn" data-src="assets/equalizer.png">10-Band EQ</button>
-          <button class="tab-btn" data-src="assets/stats.png">Statistics</button>
+          <button class="tab-btn active" data-index="0" data-src="assets/home.png">Home</button>
+          <button class="tab-btn" data-index="1" data-src="assets/now-playing.png">Now Playing</button>
+          <button class="tab-btn" data-index="2" data-src="assets/lyrics.png">Synced Lyrics</button>
+          <button class="tab-btn" data-index="3" data-src="assets/video-player.png">Music Video</button>
+          <button class="tab-btn" data-index="4" data-src="assets/equalizer.png">10-Band EQ</button>
+          <button class="tab-btn" data-index="5" data-src="assets/stats.png">Statistics</button>
         </div>
-        <div class="screen-frame">
-          <img id="showcaseImg" src="assets/home.png" alt="Sur Music macOS Screenshot" />
+
+        <div class="scroll-showcase">
+          <div class="story-steps">
+            <div class="story-step active" data-index="0" data-src="assets/home.png">
+              <div class="story-step-tag">01 &middot; Personalized Discovery</div>
+              <h3>Smart Home &amp; Mood Mixes</h3>
+              <p>Mood filter chips, Jump Back In, Followed Artists, and a Liquid Glass Listening Stats strip tailored to your taste.</p>
+            </div>
+
+            <div class="story-step" data-index="1" data-src="assets/now-playing.png">
+              <div class="story-step-tag">02 &middot; Immersive Player</div>
+              <h3>Liquid Glass Now Playing</h3>
+              <p>Dynamic blurred artwork, animated Motion Canvas loops, icon-only mode switcher, and smooth equal-power crossfade.</p>
+            </div>
+
+            <div class="story-step" data-index="2" data-src="assets/lyrics.png">
+              <div class="story-step-tag">03 &middot; Time-Synced Lyrics</div>
+              <h3>Depth-of-Field Lyrics &amp; Quote Cards</h3>
+              <p>Click any lyric line to seek, fine-tune timing (+/- 250ms), and export 3x PNG quote cards with one click.</p>
+            </div>
+
+            <div class="story-step" data-index="3" data-src="assets/video-player.png">
+              <div class="story-step-tag">04 &middot; Dual-Clock Video</div>
+              <h3>Synced Music Videos</h3>
+              <p>Watch official H.264 music videos up to 1080p synced cleanly to your audio stream with zero interruption.</p>
+            </div>
+
+            <div class="story-step" data-index="4" data-src="assets/equalizer.png">
+              <div class="story-step-tag">05 &middot; Studio Audio DSP</div>
+              <h3>10-Band EQ &amp; AutoEQ Presets</h3>
+              <p>Shape every frequency from 32 Hz to 16 kHz or pick curated profiles for AirPods Pro, Sony XM5, and studio headphones.</p>
+            </div>
+
+            <div class="story-step" data-index="5" data-src="assets/stats.png">
+              <div class="story-step-tag">06 &middot; Listening Insights</div>
+              <h3>Personal Charts &amp; Statistics</h3>
+              <p>Track your Top Artists, Top Tracks, Top Albums, and total listening hours across All Time, Recent, and Favorites.</p>
+            </div>
+          </div>
+
+          <div class="macbook-sticky">
+            <div class="macbook">
+              <div class="macbook-lid">
+                <div class="macbook-camera"></div>
+                <div class="screen-frame" id="screenFrame" title="Click to view full screen">
+                  <img id="showcaseImgA" class="visible-layer" src="assets/home.png" alt="Sur Music macOS Screenshot" />
+                  <img id="showcaseImgB" class="hidden-layer" src="assets/now-playing.png" alt="Sur Music macOS Screenshot" />
+                  <span class="expand-hint">Click to view full screen</span>
+                </div>
+              </div>
+              <div class="macbook-base">
+                <div class="macbook-notch"></div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -589,13 +1039,221 @@
           <p>Enter your name or restore an existing backup, choose Plain Black or Midnight Glass, and start listening.</p>
         </div>
       </div>
+
+      <!-- macOS Gatekeeper / Privacy Guide -->
+      <div class="release-card glass" style="margin-top:20px;">
+        <div class="release-header" style="margin-bottom:16px;padding-bottom:12px;">
+          <div>
+            <span class="release-tag">macOS Privacy &amp; Gatekeeper Guide</span>
+            <h3 style="font-size:18px;margin-top:8px;">If macOS says &ldquo;Sur Music cannot be opened&rdquo; or blocks the app</h3>
+          </div>
+        </div>
+        <div class="release-grid">
+          <div class="release-group">
+            <h4>Option 1: Open via Privacy &amp; Security (No Terminal)</h4>
+            <ul>
+              <li>Double-click <strong>Sur Music</strong> in Applications once, then click <strong>Done</strong> on the popup.</li>
+              <li>Open <strong>System Settings &rarr; Privacy &amp; Security</strong> and scroll down to <strong>Security</strong>.</li>
+              <li>Click <strong>Open Anyway</strong> next to <em>&ldquo;Sur Music was blocked to protect your Mac&rdquo;</em> and enter your Mac password.</li>
+            </ul>
+          </div>
+          <div class="release-group">
+            <h4>Option 2: One-Command Fix in Terminal</h4>
+            <p style="font-size:13px;color:var(--muted);margin-bottom:10px;">
+              Paste this command into <strong>Terminal</strong> after moving Sur Music to Applications to clear the download quarantine flag:
+            </p>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:12px;background:rgba(0,0,0,0.45);border:1px solid var(--border);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--text);">
+              <code id="quarantineCmd" style="overflow-x:auto;white-space:nowrap;">xattr -cr "/Applications/Sur Music.app"</code>
+              <button type="button" id="copyCmdBtn" class="surface-toggle" style="flex-shrink:0;">Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <!-- Release Notes -->
+    <section id="release-notes">
+      <div class="section-head">
+        <div class="section-eyebrow">Changelog</div>
+        <h2>Release Notes</h2>
+        <p>Everything included in the latest macOS release of Sur Music.</p>
+      </div>
+
+      <div class="release-card glass">
+        <div class="release-header">
+          <div>
+            <span class="release-tag">v1.0.0 &middot; Initial Public Release</span>
+            <h3 style="font-size:20px;margin-top:8px;">Sur Music for macOS (Apple Silicon &amp; Intel)</h3>
+          </div>
+          <a class="btn btn-primary" href="https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.dmg">Get Sur Music v1.0.0</a>
+        </div>
+
+        <div class="release-grid">
+          <div class="release-group">
+            <h4>Audio &amp; Playback</h4>
+            <ul>
+              <li>10-Band Parametric Equalizer (AVAudioUnitEQ) with genre &amp; headphone AutoEQ presets</li>
+              <li>Equal-power cos/sin crossfade (Off / 2s / 3s / 5s / 8s) with pre-buffered queue transitions</li>
+              <li>Last-played track session restore in the bottom Now Playing bar</li>
+              <li>Playback speed (0.75x - 1.5x), sleep timer, macOS media keys &amp; system volume sync</li>
+            </ul>
+          </div>
+
+          <div class="release-group">
+            <h4>Liquid Glass &amp; Appearance</h4>
+            <ul>
+              <li>5 Surface Themes: System, Dark, Plain Black (#000000 OLED), Midnight Glass &amp; Light</li>
+              <li>5 Live Accent Colors: Electric Violet, Aurora Teal, Sunset Coral, Cobalt Blue &amp; Crimson</li>
+              <li>iOS 27-inspired Liquid Glass sidebar icons, skeleton loaders &amp; brand waveform loader</li>
+              <li>Animated Motion Canvas clips and smooth blurred artwork backdrops</li>
+            </ul>
+          </div>
+
+          <div class="release-group">
+            <h4>Lyrics, Artists &amp; Discovery</h4>
+            <ul>
+              <li>LRCLIB time-synced lyrics with per-track +/- 250ms timing offset &amp; click-to-seek</li>
+              <li>Standalone Share Lyric Card window with 3x PNG export &amp; clipboard copy</li>
+              <li>Follow Artists &amp; full UC... channel song catalog on Artist pages</li>
+              <li>Public Playlist Importer (Spotify URLs, Apple Music URLs, CSV / TXT / M3U)</li>
+            </ul>
+          </div>
+
+          <div class="release-group">
+            <h4>Stats, Onboarding &amp; Backup</h4>
+            <ul>
+              <li>Listening Statistics dashboard with Top Artists, Top Tracks, Top Albums &amp; listening time</li>
+              <li>First-install welcome screen ("What should we call you?") with personalized Home greeting</li>
+              <li>Lightweight .surmusicbackup export/restore (no audio blobs) with 1-tap re-download</li>
+              <li>Drag-to-install Sur-Music-macOS.dmg package</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Open Source -->
+    <section id="open-source">
+      <div class="section-head">
+        <div class="section-eyebrow">Transparent &amp; Free</div>
+        <h2>100% Open Source</h2>
+        <p>Every line of Swift and SwiftUI code is open on GitHub. Inspect it, fork it, customize it, or contribute new features.</p>
+      </div>
+
+      <div class="dev-card glass">
+        <div class="dev-info">
+          <div class="dev-badge">Open Source &middot; Swift + SwiftUI</div>
+          <h3>Built in the open for the macOS community</h3>
+          <p>
+            Sur Music is completely free with no ads, no tracking, and no accounts required. Clone the repository, build from source with SwiftPM, or open a pull request to help shape future releases.
+          </p>
+          <div class="dev-links">
+            <a class="btn btn-primary" href="https://github.com/aneesh-1999/sur-music" target="_blank" rel="noopener">Explore Source on GitHub</a>
+            <a class="btn btn-glass" href="https://github.com/aneesh-1999/sur-music/fork" target="_blank" rel="noopener">Fork Repository</a>
+            <a class="btn btn-glass" href="https://github.com/aneesh-1999/sur-music/pulls" target="_blank" rel="noopener">Contribute / PRs</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Developer -->
+    <section id="developer">
+      <div class="section-head">
+        <div class="section-eyebrow">About the Creator</div>
+        <h2>Meet the Developer</h2>
+      </div>
+
+      <div class="dev-card glass">
+        <div class="dev-info">
+          <div class="dev-badge">Developer &middot; Nepal</div>
+          <h3>Aneesh Dallakoti</h3>
+          <p>
+            Hi, I'm Aneesh from Nepal. I love modifying code, exploring native macOS &amp; SwiftUI design, and building apps for fun — especially tools that solve real everyday problems with clean design and great performance.
+          </p>
+          <div class="dev-links">
+            <a class="btn btn-primary" href="https://anishdallakoti.com.np" target="_blank" rel="noopener">Website: anishdallakoti.com.np</a>
+            <a class="btn btn-glass" href="https://instagram.com/iam_aneesh.d" target="_blank" rel="noopener">Instagram: @iam_aneesh.d</a>
+            <a class="btn btn-glass" href="mailto:hello@anishdallakoti.com.np">hello@anishdallakoti.com.np</a>
+            <a class="btn btn-glass" href="https://github.com/aneesh-1999" target="_blank" rel="noopener">GitHub: @aneesh-1999</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Upcoming Projects -->
+    <section id="upcoming">
+      <div class="section-head">
+        <div class="section-eyebrow">What&rsquo;s Next</div>
+        <h2>Upcoming Projects</h2>
+        <p>More privacy-first apps currently in the works from Nepal.</p>
+      </div>
+
+      <div class="steps-grid">
+        <div class="card glass">
+          <div class="release-tag" style="margin-bottom:14px;">Coming Soon &middot; iOS</div>
+          <h3>Sur Music for iPhone</h3>
+          <p>Bringing Sur Music&rsquo;s Liquid Glass player, 10-band EQ, crossfade, synced lyrics, and lightweight backup to iPhone &amp; iPad.</p>
+        </div>
+
+        <div class="card glass">
+          <div class="release-tag" style="margin-bottom:14px;">Coming Soon &middot; iOS</div>
+          <h3>Leftovers for iPhone</h3>
+          <p>Bringing the privacy-first daily expense tracker to iPhone &mdash; answering one question first: <em>how much can you spend today?</em> Your budget, spending, and upcoming bills kept right on your device.</p>
+        </div>
+
+        <div class="card glass">
+          <div class="release-tag" style="margin-bottom:14px;">In the Lab &middot; macOS &amp; iOS</div>
+          <h3>And Many More</h3>
+          <p>More open-source tools and everyday problem-solving apps built for fun. Follow along on GitHub and Instagram for updates.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Feedback, Bugs & Feature Requests -->
+    <section id="support">
+      <div class="section-head">
+        <div class="section-eyebrow">Community &amp; Support</div>
+        <h2>Report a Bug or Request a Feature</h2>
+        <p>Found something off or have an idea that would make Sur Music even better? Reach out directly.</p>
+      </div>
+
+      <div class="steps-grid">
+        <div class="card glass">
+          <div class="card-icon">
+            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          </div>
+          <h3>Report a Bug</h3>
+          <p style="margin-bottom:16px;">Something crashed, didn't play, or looks off on your Mac? Open a quick bug report on GitHub.</p>
+          <a class="btn btn-glass" href="https://github.com/aneesh-1999/sur-music/issues/new?labels=bug&amp;title=%5BBug%5D+" target="_blank" rel="noopener">Open Bug Report</a>
+        </div>
+
+        <div class="card glass">
+          <div class="card-icon">
+            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+          </div>
+          <h3>Request a Feature</h3>
+          <p style="margin-bottom:16px;">Want a new integration, audio DSP control, or visual theme? Share your idea for upcoming updates.</p>
+          <a class="btn btn-primary" href="https://github.com/aneesh-1999/sur-music/issues/new?labels=enhancement&amp;title=%5BFeature%5D+" target="_blank" rel="noopener">Request Feature</a>
+        </div>
+
+        <div class="card glass">
+          <div class="card-icon">
+            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+          </div>
+          <h3>Direct Feedback &amp; Help</h3>
+          <p style="margin-bottom:16px;">Prefer email or DM? Send feedback, macOS install questions, or suggestions directly to Aneesh.</p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <a class="btn btn-glass" href="mailto:hello@anishdallakoti.com.np">Email Me</a>
+            <a class="btn btn-glass" href="https://instagram.com/iam_aneesh.d" target="_blank" rel="noopener">Instagram</a>
+          </div>
+        </div>
+      </div>
     </section>
   </main>
 
   <footer id="credits">
     <div class="container footer-inner">
       <div>
-        <strong>Sur Music</strong> &mdash; Built with SwiftUI for macOS.
+        <strong>Sur Music</strong> &mdash; Built with ❤️ by <a href="https://anishdallakoti.com.np" target="_blank" rel="noopener">Aneesh</a> in Nepal.
         Credits to <a href="https://github.com/Clash-Projects/LastWave-native" target="_blank" rel="noopener">LastWave-native</a> (architecture, InnerTube, EQ &amp; stats inspiration) and <a href="https://lrclib.net/" target="_blank" rel="noopener">LRCLIB</a> (synced lyrics).
       </div>
       <div style="display:flex;gap:18px;">
@@ -605,19 +1263,141 @@
     </div>
   </footer>
 
+  <!-- Fullscreen Lightbox Modal -->
+  <div id="lightbox" class="lightbox" aria-hidden="true">
+    <img id="lightboxImg" src="assets/home.png" alt="Sur Music Fullscreen Preview" />
+    <div class="lightbox-bar">
+      <button type="button" id="lbPrev" class="btn btn-glass" style="padding:8px 14px;">&larr; Prev</button>
+      <span id="lbTitle" class="lightbox-title">Home</span>
+      <button type="button" id="lbNext" class="btn btn-glass" style="padding:8px 14px;">Next &rarr;</button>
+      <button type="button" id="lbClose" class="btn btn-primary" style="padding:8px 16px;">Close (Esc)</button>
+    </div>
+  </div>
+
   <script>
-    // Screenshot switcher
-    const img = document.getElementById('showcaseImg');
-    document.querySelectorAll('.tab-btn').forEach(btn => {
+    // Smooth dual-layer crossfade screenshot switcher (click OR scroll-driven)
+    const imgA = document.getElementById('showcaseImgA');
+    const imgB = document.getElementById('showcaseImgB');
+    const tabBtns = Array.from(document.querySelectorAll('.tab-btn'));
+    const storySteps = Array.from(document.querySelectorAll('.story-step'));
+    let activeLayer = 'A';
+    let currentIndex = 0;
+
+    function activateShowcase(index) {
+      if (index === currentIndex && imgA.src) return;
+      currentIndex = index;
+
+      tabBtns.forEach((b, i) => b.classList.toggle('active', i === index));
+      storySteps.forEach((s, i) => s.classList.toggle('active', i === index));
+
+      const targetSrc = storySteps[index]?.dataset.src || tabBtns[index]?.dataset.src;
+      if (!targetSrc) return;
+
+      const incoming = activeLayer === 'A' ? imgB : imgA;
+      const outgoing = activeLayer === 'A' ? imgA : imgB;
+
+      const finishSwap = () => {
+        incoming.classList.remove('hidden-layer');
+        incoming.classList.add('visible-layer');
+        outgoing.classList.remove('visible-layer');
+        outgoing.classList.add('hidden-layer');
+        activeLayer = activeLayer === 'A' ? 'B' : 'A';
+      };
+
+      if (incoming.getAttribute('src') === targetSrc) {
+        finishSwap();
+      } else {
+        incoming.onload = finishSwap;
+        incoming.src = targetSrc;
+      }
+    }
+
+    tabBtns.forEach((btn, idx) => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        img.style.opacity = '0.35';
-        setTimeout(() => {
-          img.src = btn.dataset.src;
-          img.onload = () => { img.style.opacity = '1'; };
-        }, 120);
+        activateShowcase(idx);
+        storySteps[idx]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       });
+    });
+
+    storySteps.forEach((step, idx) => {
+      step.addEventListener('click', () => activateShowcase(idx));
+    });
+
+    // Scroll-driven showcase updates as user scrolls through story steps
+    const stepObserver = new IntersectionObserver((entries) => {
+      let bestEntry = null;
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          if (!bestEntry || entry.intersectionRatio > bestEntry.intersectionRatio) {
+            bestEntry = entry;
+          }
+        }
+      }
+      if (bestEntry) {
+        const idx = Number(bestEntry.target.dataset.index);
+        if (!Number.isNaN(idx)) activateShowcase(idx);
+      }
+    }, {
+      rootMargin: '-30% 0px -35% 0px',
+      threshold: [0.25, 0.55, 0.85]
+    });
+    storySteps.forEach(step => stepObserver.observe(step));
+
+    // Smooth scroll-reveal animation for cards and sections
+    const revealTargets = document.querySelectorAll('.card, .release-card, .dev-card, .section-head');
+    revealTargets.forEach((el, i) => {
+      el.classList.add('reveal');
+      el.style.transitionDelay = `${(i % 3) * 70}ms`;
+    });
+
+    const revealObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+          revealObserver.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12 });
+    revealTargets.forEach(el => revealObserver.observe(el));
+
+    // Fullscreen Lightbox for MacBook screen
+    const lightbox = document.getElementById('lightbox');
+    const lightboxImg = document.getElementById('lightboxImg');
+    const lbTitle = document.getElementById('lbTitle');
+    const screenFrame = document.getElementById('screenFrame');
+
+    function openLightbox(index) {
+      const idx = (index + storySteps.length) % storySteps.length;
+      activateShowcase(idx);
+      lightboxImg.src = storySteps[idx].dataset.src;
+      lbTitle.textContent = tabBtns[idx]?.textContent || 'Preview';
+      lightbox.classList.add('open');
+      lightbox.setAttribute('aria-hidden', 'false');
+    }
+
+    function closeLightbox() {
+      lightbox.classList.remove('open');
+      lightbox.setAttribute('aria-hidden', 'true');
+    }
+
+    screenFrame.addEventListener('click', () => openLightbox(currentIndex));
+    document.getElementById('lbClose').addEventListener('click', closeLightbox);
+    document.getElementById('lbPrev').addEventListener('click', (e) => {
+      e.stopPropagation();
+      openLightbox(currentIndex - 1);
+    });
+    document.getElementById('lbNext').addEventListener('click', (e) => {
+      e.stopPropagation();
+      openLightbox(currentIndex + 1);
+    });
+    lightbox.addEventListener('click', (e) => {
+      if (e.target === lightbox) closeLightbox();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (!lightbox.classList.contains('open')) return;
+      if (e.key === 'Escape') closeLightbox();
+      if (e.key === 'ArrowLeft') openLightbox(currentIndex - 1);
+      if (e.key === 'ArrowRight') openLightbox(currentIndex + 1);
     });
 
     // Live Accent Color switcher
@@ -637,6 +1417,19 @@
       const isBlack = document.body.classList.toggle('plain-black');
       surfaceBtn.textContent = isBlack ? 'Plain Black: On' : 'Plain Black: Off';
     });
+
+    // Copy macOS quarantine command
+    const copyCmdBtn = document.getElementById('copyCmdBtn');
+    if (copyCmdBtn) {
+      copyCmdBtn.addEventListener('click', async () => {
+        const cmd = document.getElementById('quarantineCmd').textContent;
+        try {
+          await navigator.clipboard.writeText(cmd);
+          copyCmdBtn.textContent = 'Copied!';
+          setTimeout(() => { copyCmdBtn.textContent = 'Copy'; }, 1800);
+        } catch {}
+      });
+    }
   </script>
 </body>
 </html>
