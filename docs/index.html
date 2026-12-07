@@ -647,6 +647,32 @@
       transform: translateY(0);
     }
 
+    .showcase-guide {
+      font-size: 12px;
+      color: var(--muted);
+      margin: -6px auto 16px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+    }
+    .showcase-guide .guide-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+      flex-shrink: 0;
+    }
+    .guide-mobile { display: none; }
+    @media (max-width: 960px) {
+      .guide-desktop { display: none; }
+      .guide-mobile { display: inline; }
+    }
+
     /* Fullscreen Screenshot Lightbox */
     .screen-frame {
       cursor: zoom-in;
@@ -985,6 +1011,12 @@
           <button class="tab-btn" data-index="3" data-src="assets/video-player.png">Music Video</button>
           <button class="tab-btn" data-index="4" data-src="assets/equalizer.png">10-Band EQ</button>
           <button class="tab-btn" data-index="5" data-src="assets/stats.png">Statistics</button>
+        </div>
+
+        <div class="showcase-guide">
+          <span class="guide-dot"></span>
+          <span class="guide-desktop">Scroll down or click any card to switch screens &middot; Click MacBook for full screen</span>
+          <span class="guide-mobile">Swipe cards left or right to switch screens &middot; Tap MacBook for full screen</span>
         </div>
 
         <div class="scroll-showcase">
