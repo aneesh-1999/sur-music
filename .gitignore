@@ -1,0 +1,14 @@
+# macOS / SwiftPM
+.DS_Store
+.build/
+.swiftpm/
+*.xcodeproj
+*.xcworkspace
+DerivedData/
+
+# Built app bundle (rebuilt via ./build_app.sh)
+Sur Music.app/
+
+# Logs & temporary files
+*.log
+*.tmp

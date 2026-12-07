@@ -1,0 +1,773 @@
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+
+struct ContentView: View {
+    @Bindable var player: AudioPlayerEngine
+    @Bindable var library: MusicLibraryStore
+    @Bindable var preferences: AppPreferences
+
+    @State private var selection: SidebarItem = .onlineBrowse
+    @State private var activeOnlineArtist: LastWaveOnlineService.OnlineArtist?
+    @State private var activeLibraryAlbum: Album?
+    @State private var searchText: String = ""
+    @State private var showLyrics: Bool = false
+    @State private var showExpandedPlayer: Bool = false
+    @State private var expandedPlayerMode: ExpandedNowPlayingView.PanelMode = .artwork
+    @State private var isSidebarCollapsed: Bool = false
+    @State private var isCreatingPlaylist = false
+    @State private var newPlaylistName = ""
+    @State private var renamingPlaylist: Playlist?
+    @State private var renameText = ""
+    @State private var playbackErrorMessage: String?
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            HStack(spacing: 0) {
+                if !isSidebarCollapsed {
+                    modernSidebar
+                        .frame(width: 236)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+
+                    Divider().opacity(0.35)
+                }
+
+                VStack(spacing: 0) {
+                    if library.isScanning {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text(library.scanProgressMessage)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 6)
+                        .background(.bar)
+                        Divider()
+                    }
+
+                    ZStack(alignment: .topLeading) {
+                        mainContentArea
+                            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+                            .clipped()
+
+                        if isSidebarCollapsed && !showExpandedPlayer {
+                            Button {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                    isSidebarCollapsed = false
+                                }
+                            } label: {
+                                Image(systemName: "sidebar.left")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                    .frame(width: 34, height: 34)
+                                    .liquidGlass(in: Circle(), interactive: true)
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.leading, 16)
+                            .padding(.top, 14)
+                            .zIndex(50)
+                            .help("Show Navigation Sidebar (⌘\\)")
+                        }
+                    }
+                    .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+
+                if showLyrics && !showExpandedPlayer {
+                    Divider().opacity(0.35)
+                    LyricsSidePanel(player: player, preferences: preferences)
+                        .frame(width: 340)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+
+            NowPlayingBar(
+                player: player,
+                library: library,
+                showLyrics: $showLyrics,
+                showExpandedPlayer: $showExpandedPlayer,
+                expandedPlayerMode: $expandedPlayerMode,
+                onOpenArtist: { track in openArtist(for: track) }
+            )
+            .zIndex(100)
+
+            if !preferences.hasCompletedOnboarding {
+                OnboardingOverlayView(library: library, preferences: preferences)
+                    .zIndex(200)
+                    .transition(.opacity)
+            }
+        }
+        .frame(minWidth: 980, minHeight: 640)
+        .preferredColorScheme(preferences.surfaceStyle.colorScheme)
+        .background {
+            appSurfaceBackdrop
+                .ignoresSafeArea()
+        }
+        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+            handleFileDrop(providers)
+        }
+        .onAppear {
+            if let lastTrack = library.recentlyPlayed.first {
+                player.restoreLastPlayedTrack(lastTrack)
+            }
+            player.onTrackPlayed = { track in
+                library.recordPlayback(of: track)
+            }
+            player.onPlaybackError = { message in
+                playbackErrorMessage = message
+            }
+        }
+        .background {
+            // Hidden button for ⌘\ keyboard shortcut to toggle sidebar
+            Button("") {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                    isSidebarCollapsed.toggle()
+                }
+            }
+            .keyboardShortcut("\\", modifiers: [.command])
+            .opacity(0)
+            .allowsHitTesting(false)
+        }
+        .alert("New Playlist", isPresented: $isCreatingPlaylist) {
+            TextField("Playlist Name", text: $newPlaylistName)
+            Button("Create") {
+                let created = library.createPlaylist(name: newPlaylistName)
+                newPlaylistName = ""
+                selectTab(.playlist(created.id))
+            }
+            Button("Cancel", role: .cancel) {
+                newPlaylistName = ""
+            }
+        }
+        .alert("Rename Playlist", isPresented: Binding(
+            get: { renamingPlaylist != nil },
+            set: { if !$0 { renamingPlaylist = nil } }
+        )) {
+            TextField("Playlist Name", text: $renameText)
+            Button("Save") {
+                if let playlist = renamingPlaylist {
+                    library.renamePlaylist(id: playlist.id, to: renameText)
+                }
+                renamingPlaylist = nil
+            }
+            Button("Cancel", role: .cancel) {
+                renamingPlaylist = nil
+            }
+        }
+        .alert("Playback Error", isPresented: Binding(
+            get: { playbackErrorMessage != nil },
+            set: { if !$0 { playbackErrorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(playbackErrorMessage ?? "")
+        }
+    }
+
+    // MARK: - Main Content Area (Guaranteed Now Playing across ALL tabs)
+
+    @ViewBuilder
+    private var mainContentArea: some View {
+        if showExpandedPlayer {
+            ExpandedNowPlayingView(
+                player: player,
+                library: library,
+                preferences: preferences,
+                isPresented: $showExpandedPlayer,
+                selectedMode: $expandedPlayerMode,
+                onOpenArtist: { track in openArtist(for: track) }
+            )
+            .transition(.opacity.combined(with: .scale(scale: 0.985)))
+        } else {
+            detailView
+                .safeAreaInset(edge: .bottom) {
+                    Color.clear.frame(height: 92)
+                }
+        }
+    }
+
+    // MARK: - Modern Liquid Glass Sidebar
+
+    private var modernSidebar: some View {
+        VStack(spacing: 0) {
+            // Brand Header + Add Menu
+            HStack(spacing: 8) {
+                SurMusicBrandLockup(iconSize: 30, fontSize: 16.5)
+
+                Spacer(minLength: 4)
+
+                Menu {
+                    Button {
+                        library.promptAndImportFolder()
+                    } label: {
+                        Label("Add Music Folder...", systemImage: "folder.badge.plus")
+                    }
+                    Button {
+                        library.promptAndImportFiles()
+                    } label: {
+                        Label("Add Audio Files...", systemImage: "doc.badge.plus")
+                    }
+                    Divider()
+                    Button {
+                        newPlaylistName = ""
+                        isCreatingPlaylist = true
+                    } label: {
+                        Label("New Playlist...", systemImage: "music.note.list")
+                    }
+                    Button {
+                        PlaylistImporterWindowController.shared.show(library: library) { created in
+                            selectTab(.playlist(created.id))
+                        }
+                    } label: {
+                        Label("Import Playlist (Spotify / Apple Music / CSV)...", systemImage: "tray.and.arrow.down")
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .bold))
+                        .frame(width: 26, height: 26)
+                        .liquidGlass(in: Circle(), interactive: true)
+                }
+                .menuStyle(.borderlessButton)
+                .frame(width: 28, height: 28)
+                .help("Add Music or Playlist")
+
+                Button {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                        isSidebarCollapsed = true
+                    }
+                } label: {
+                    Image(systemName: "sidebar.left")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 26, height: 26)
+                        .liquidGlass(in: Circle(), interactive: true)
+                }
+                .buttonStyle(.plain)
+                .help("Collapse Sidebar (⌘\\)")
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 14)
+            .padding(.bottom, 10)
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    // Discover
+                    VStack(alignment: .leading, spacing: 4) {
+                        SidebarSectionHeader(title: "Discover")
+                        SidebarTabButton(
+                            title: "Home",
+                            systemImage: "house.fill",
+                            isSelected: !showExpandedPlayer && selection == .onlineBrowse
+                        ) { selectTab(.onlineBrowse) }
+
+                        SidebarTabButton(
+                            title: "Radio",
+                            systemImage: "dot.radiowaves.left.and.right",
+                            isSelected: !showExpandedPlayer && selection == .onlineRadio
+                        ) { selectTab(.onlineRadio) }
+
+                        SidebarTabButton(
+                            title: "Search",
+                            systemImage: "magnifyingglass",
+                            isSelected: !showExpandedPlayer && selection == .onlineSearch
+                        ) { selectTab(.onlineSearch) }
+                    }
+
+                    // Library
+                    VStack(alignment: .leading, spacing: 4) {
+                        SidebarSectionHeader(title: "Library")
+                        SidebarTabButton(
+                            title: "Recently Added",
+                            systemImage: "clock.fill",
+                            isSelected: !showExpandedPlayer && selection == .recentlyAdded
+                        ) { selectTab(.recentlyAdded) }
+
+                        SidebarTabButton(
+                            title: "History",
+                            systemImage: "clock.arrow.circlepath",
+                            isSelected: !showExpandedPlayer && selection == .history
+                        ) { selectTab(.history) }
+
+                        SidebarTabButton(
+                            title: "Statistics",
+                            systemImage: "chart.bar.fill",
+                            isSelected: !showExpandedPlayer && selection == .stats
+                        ) { selectTab(.stats) }
+
+                        SidebarTabButton(
+                            title: "Artists",
+                            systemImage: "music.mic",
+                            isSelected: !showExpandedPlayer && selection == .artists
+                        ) { selectTab(.artists) }
+
+                        SidebarTabButton(
+                            title: "Albums",
+                            systemImage: "square.stack.fill",
+                            isSelected: !showExpandedPlayer && selection == .albums
+                        ) { selectTab(.albums) }
+
+                        SidebarTabButton(
+                            title: "Favorites",
+                            systemImage: "heart.fill",
+                            isSelected: !showExpandedPlayer && selection == .favorites
+                        ) { selectTab(.favorites) }
+
+                        SidebarTabButton(
+                            title: "Downloaded",
+                            systemImage: "arrow.down.circle.fill",
+                            isSelected: !showExpandedPlayer && selection == .downloaded
+                        ) { selectTab(.downloaded) }
+                    }
+
+                    // Playlists
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            SidebarSectionHeader(title: "Playlists")
+                            Spacer()
+                            Button {
+                                PlaylistImporterWindowController.shared.show(library: library) { created in
+                                    selectTab(.playlist(created.id))
+                                }
+                            } label: {
+                                Image(systemName: "tray.and.arrow.down")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Import Playlist (Spotify / Apple Music / CSV)")
+
+                            Button {
+                                newPlaylistName = ""
+                                isCreatingPlaylist = true
+                            } label: {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.trailing, 8)
+                            .help("New Playlist")
+                        }
+
+                        if library.playlists.isEmpty {
+                            Button {
+                                newPlaylistName = ""
+                                isCreatingPlaylist = true
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "plus.circle")
+                                        .foregroundStyle(Color.appleMusicRed)
+                                    Text("Create Playlist")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(.secondary)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            ForEach(library.playlists) { playlist in
+                                let isSelected = !showExpandedPlayer && selection == .playlist(playlist.id)
+                                Button {
+                                    selectTab(.playlist(playlist.id))
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        if let customData = playlist.customArtworkData {
+                                            ArtworkView(data: customData, cornerRadius: 7)
+                                                .frame(width: 26, height: 26)
+                                        } else {
+                                            Image(systemName: "music.note.list")
+                                                .font(.system(size: 12, weight: .semibold))
+                                                .foregroundStyle(isSelected ? .white : Color.appleMusicRed)
+                                                .frame(width: 26, height: 26)
+                                                .background {
+                                                    if isSelected {
+                                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                                            .fill(Color.appleMusicRed.gradient)
+                                                    } else {
+                                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                                            .fill(.clear)
+                                                            .liquidGlass(in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                                    }
+                                                }
+                                        }
+
+                                        Text(playlist.name)
+                                            .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                                            .lineLimit(1)
+
+                                        Spacer()
+                                    }
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 5)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .fill(isSelected ? Color.primary.opacity(0.10) : Color.clear)
+                                    )
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button("Play") {
+                                        let tracks = library.tracks(in: playlist)
+                                        player.playAll(tracks: tracks)
+                                    }
+                                    Button("Upload Cover Photo...") {
+                                        library.promptAndUploadPlaylistArtwork(playlistID: playlist.id)
+                                    }
+                                    Button("Rename...") {
+                                        renamingPlaylist = playlist
+                                        renameText = playlist.name
+                                    }
+                                    Divider()
+                                    Button("Delete Playlist", role: .destructive) {
+                                        if selection == .playlist(playlist.id) {
+                                            selection = .onlineBrowse
+                                        }
+                                        library.deletePlaylist(id: playlist.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.bottom, 12)
+            }
+
+            Divider().opacity(0.35)
+
+            // Bottom Pinned Settings Row (above bottom NowPlayingBar clearance)
+            VStack(spacing: 4) {
+                SidebarTabButton(
+                    title: "Settings",
+                    systemImage: "gearshape.fill",
+                    isSelected: !showExpandedPlayer && selection == .settings
+                ) { selectTab(.settings) }
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 8)
+            .padding(.bottom, 92)
+        }
+        .background {
+            switch preferences.surfaceStyle {
+            case .plainBlack:
+                Color.black
+            case .midnightGlass:
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.04, green: 0.05, blue: 0.11),
+                        Color.black.opacity(0.96)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            default:
+                Rectangle().fill(.ultraThinMaterial)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var appSurfaceBackdrop: some View {
+        switch preferences.surfaceStyle {
+        case .plainBlack:
+            Color.black
+        case .midnightGlass:
+            ZStack {
+                Color(red: 0.03, green: 0.04, blue: 0.08)
+                RadialGradient(
+                    colors: [preferences.accentTheme.color.opacity(0.14), .clear],
+                    center: .topLeading,
+                    startRadius: 20,
+                    endRadius: 680
+                )
+            }
+        default:
+            Color.clear
+        }
+    }
+
+    private func selectTab(_ item: SidebarItem) {
+        // Resign any detached AppKit table/text responder before remounting the destination tab.
+        NSApp.keyWindow?.makeFirstResponder(nil)
+        selection = item
+        showExpandedPlayer = false
+        activeOnlineArtist = nil
+        activeLibraryAlbum = nil
+    }
+
+    private func openArtist(for track: Track) {
+        if track.isOnline {
+            Task {
+                let matches = (try? await LastWaveOnlineService.shared.searchArtists(query: track.artist, limit: 1)) ?? []
+                await MainActor.run {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        selection = .onlineSearch
+                        showExpandedPlayer = false
+                        activeLibraryAlbum = nil
+                        if let artist = matches.first {
+                            activeOnlineArtist = artist
+                        }
+                    }
+                }
+            }
+        } else {
+            withAnimation(.easeOut(duration: 0.2)) {
+                selection = .artists
+                showExpandedPlayer = false
+                activeOnlineArtist = nil
+                activeLibraryAlbum = nil
+            }
+        }
+    }
+
+    // MARK: - Detail View
+
+    @ViewBuilder
+    private var detailView: some View {
+        ZStack {
+            // Keep Home persistently mounted for 0ms instant tab-back & preserved scroll position
+            OnlineBrowseView(
+                player: player,
+                library: library,
+                isActiveTab: selection == .onlineBrowse && !showExpandedPlayer,
+                onSelectArtist: { artist in
+                    selection = .onlineSearch
+                    activeOnlineArtist = artist
+                },
+                onOpenHistory: {
+                    selectTab(.history)
+                }
+            )
+            .opacity(selection == .onlineBrowse ? 1 : 0)
+            .allowsHitTesting(selection == .onlineBrowse)
+            .accessibilityHidden(selection != .onlineBrowse)
+
+            if selection != .onlineBrowse {
+                otherDetailView
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var otherDetailView: some View {
+        switch selection {
+        case .onlineBrowse:
+            EmptyView()
+        case .onlineRadio:
+            OnlineRadioView(player: player)
+        case .onlineSearch:
+            if let artist = activeOnlineArtist {
+                OnlineArtistDetailView(
+                    artist: artist,
+                    player: player,
+                    library: library,
+                    onBack: { activeOnlineArtist = nil },
+                    onSelectArtist: { nextArtist in activeOnlineArtist = nextArtist }
+                )
+            } else {
+                OnlineSearchView(
+                    player: player,
+                    library: library,
+                    onSelectArtist: { artist in activeOnlineArtist = artist }
+                )
+            }
+        case .recentlyAdded:
+            if let album = activeLibraryAlbum {
+                AlbumDetailView(
+                    album: album,
+                    player: player,
+                    library: library,
+                    onBack: { activeLibraryAlbum = nil }
+                )
+            } else {
+                RecentlyAddedView(
+                    searchText: $searchText,
+                    player: player,
+                    library: library,
+                    onSelectAlbum: { album in activeLibraryAlbum = album }
+                )
+            }
+        case .history:
+            ListeningHistoryView(player: player, library: library)
+        case .stats:
+            if let artist = activeOnlineArtist {
+                OnlineArtistDetailView(
+                    artist: artist,
+                    player: player,
+                    library: library,
+                    onBack: { activeOnlineArtist = nil },
+                    onSelectArtist: { nextArtist in activeOnlineArtist = nextArtist }
+                )
+            } else {
+                ListeningStatsView(
+                    player: player,
+                    library: library,
+                    onSelectArtist: { artist in activeOnlineArtist = artist }
+                )
+            }
+        case .artists:
+            if let artist = activeOnlineArtist {
+                OnlineArtistDetailView(
+                    artist: artist,
+                    player: player,
+                    library: library,
+                    onBack: { activeOnlineArtist = nil },
+                    onSelectArtist: { nextArtist in activeOnlineArtist = nextArtist }
+                )
+            } else {
+                ArtistsSplitView(
+                    searchText: $searchText,
+                    player: player,
+                    library: library,
+                    onSelectOnlineArtist: { artist in
+                        activeOnlineArtist = artist
+                    }
+                )
+            }
+        case .albums:
+            if let album = activeLibraryAlbum {
+                AlbumDetailView(
+                    album: album,
+                    player: player,
+                    library: library,
+                    onBack: { activeLibraryAlbum = nil }
+                )
+            } else {
+                AlbumsGridView(
+                    searchText: $searchText,
+                    player: player,
+                    library: library,
+                    onSelectAlbum: { album in activeLibraryAlbum = album }
+                )
+            }
+        case .songs, .favorites:
+            FavoritesView(
+                player: player,
+                library: library,
+                onOpenArtist: { track in openArtist(for: track) }
+            )
+        case .downloaded:
+            DownloadedLibraryView(
+                player: player,
+                library: library,
+                searchText: $searchText
+            )
+        case .playlist(let id):
+            if let playlist = library.playlists.first(where: { $0.id == id }) {
+                PlaylistDetailView(playlist: playlist, player: player, library: library)
+            } else {
+                OnlineBrowseView(player: player, library: library)
+            }
+        case .settings:
+            SettingsView(player: player, library: library, preferences: preferences)
+        }
+    }
+
+    // MARK: - Drag & Drop
+
+    private func handleFileDrop(_ providers: [NSItemProvider]) -> Bool {
+        var accepted = false
+        for provider in providers {
+            if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                accepted = true
+                provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                    guard let data = item as? Data,
+                          let url = URL(dataRepresentation: data, relativeTo: nil) else {
+                        return
+                    }
+                    Task { @MainActor in
+                        await library.importURLs([url])
+                    }
+                }
+            }
+        }
+        return accepted
+    }
+}
+
+private struct SidebarSectionHeader: View {
+    let title: String
+
+    var body: some View {
+        Text(title.uppercased())
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(.secondary)
+            .tracking(0.8)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 2)
+    }
+}
+
+struct SidebarTabButton: View {
+    let title: String
+    let systemImage: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 11) {
+                ZStack {
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.appleMusicRed, Color.appleMusicRed.opacity(0.75)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .stroke(.white.opacity(0.45), lineWidth: 0.8)
+                            )
+                            .shadow(color: Color.appleMusicRed.opacity(0.42), radius: 7, y: 3)
+                    } else {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(Color.appleMusicRed.opacity(isHovered ? 0.16 : 0.08))
+                            .liquidGlass(in: RoundedRectangle(cornerRadius: 9, style: .continuous), interactive: isHovered)
+                    }
+
+                    Image(systemName: systemImage)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(isSelected ? .white : Color.appleMusicRed)
+                }
+                .frame(width: 28, height: 28)
+                .scaleEffect(isHovered ? 1.07 : 1.0)
+
+                Text(title)
+                    .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium, design: .rounded))
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+                    .lineLimit(1)
+
+                Spacer()
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.primary.opacity(0.06))
+                        .liquidGlass(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                } else if isHovered {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.primary.opacity(0.04))
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
+                isHovered = hovering
+            }
+        }
+    }
+}

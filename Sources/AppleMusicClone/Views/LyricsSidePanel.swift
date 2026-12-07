@@ -1,0 +1,370 @@
+import SwiftUI
+
+/// Apple Music-style Time-Synced Lyrics panel with smooth distance falloff, glow, and click-to-seek.
+struct LyricsSidePanel: View {
+    @Bindable var player: AudioPlayerEngine
+    var preferences: AppPreferences = .shared
+    var showOwnBackdrop: Bool = true
+
+    @State private var result: LyricsResult?
+    @State private var isLoading = false
+    @State private var loadedTrackID: UUID?
+    @State private var hoveredLineID: Int?
+    @State private var isSelectingQuote = false
+    @State private var selectedLineIDs: Set<Int> = []
+    @State private var isToolbarVisible = false
+    @State private var toolbarHideTask: Task<Void, Never>?
+
+    private var currentOffsetMs: Double {
+        guard let track = player.currentTrack else { return 0 }
+        return preferences.lyricsOffsetMs(for: track)
+    }
+
+    private var activeIndex: Int? {
+        guard let result, result.isSynced else { return nil }
+        let t = player.currentTime + 0.18 + (currentOffsetMs / 1000.0)
+        var currentIdx: Int?
+        for (idx, line) in result.lines.enumerated() {
+            if let lineTime = line.time, lineTime <= t {
+                currentIdx = idx
+            } else {
+                break
+            }
+        }
+        return currentIdx
+    }
+
+    var body: some View {
+        ZStack {
+            if showOwnBackdrop {
+                if let track = player.currentTrack {
+                    ArtworkView(data: track.artworkData, artworkURL: track.artworkURL, cornerRadius: 0)
+                        .blur(radius: 56)
+                        .saturation(1.4)
+                        .overlay(Color.black.opacity(0.56))
+                        .ignoresSafeArea()
+                } else {
+                    Color.black.opacity(0.75).ignoresSafeArea()
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 0) {
+                if showOwnBackdrop {
+                    HStack {
+                        Text("Lyrics")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                        Spacer()
+                        if let source = result?.source {
+                            Text(source)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.white.opacity(0.55))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(.white.opacity(0.1), in: Capsule())
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 14)
+
+                    Divider()
+                        .overlay(.white.opacity(0.12))
+                }
+
+                if player.currentTrack == nil {
+                    ContentUnavailableView(
+                        "No Track Playing",
+                        systemImage: "quote.bubble",
+                        description: Text("Play a song to view synced lyrics.")
+                    )
+                    .foregroundStyle(.white.opacity(0.75))
+                } else if isLoading {
+                    SurMusicBrandLoader(message: "Loading synced lyrics...", lightForeground: true)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let result, !result.lines.isEmpty {
+                    ScrollViewReader { proxy in
+                        ScrollView(showsIndicators: false) {
+                            LazyVStack(alignment: .leading, spacing: 24) {
+                                Spacer().frame(height: 36)
+
+                                ForEach(Array(result.lines.enumerated()), id: \.element.id) { idx, line in
+                                    let isActive = idx == activeIndex
+                                    let isNextLine = activeIndex.map { idx == $0 + 1 } ?? false
+                                    let isHovered = hoveredLineID == line.id
+                                    let distance = activeIndex.map { abs(idx - $0) } ?? 0
+                                    let opacity: Double = {
+                                        if !result.isSynced { return 0.90 }
+                                        if isActive { return 1.0 }
+                                        if isHovered { return 0.94 }
+                                        if isNextLine { return 0.78 }
+                                        switch distance {
+                                        case 1: return 0.48
+                                        case 2: return 0.30
+                                        default: return 0.18
+                                        }
+                                    }()
+                                    let blurRadius: CGFloat = {
+                                        guard result.isSynced, !isActive, !isNextLine, !isHovered else { return 0 }
+                                        switch distance {
+                                        case 1: return 1.2
+                                        case 2: return 2.8
+                                        default: return 4.6
+                                        }
+                                    }()
+
+                                    let isSelectedForQuote = selectedLineIDs.contains(line.id)
+
+                                    HStack(alignment: .center, spacing: 10) {
+                                        if isSelectingQuote {
+                                            Image(systemName: isSelectedForQuote ? "checkmark.circle.fill" : "circle")
+                                                .font(.system(size: 16, weight: .semibold))
+                                                .foregroundStyle(isSelectedForQuote ? Color.appleMusicRed : .white.opacity(0.45))
+                                        }
+
+                                        Text(line.text)
+                                            .font(.system(
+                                                size: isActive ? preferences.lyricsFontSize.activeFontSize : preferences.lyricsFontSize.inactiveFontSize,
+                                                weight: isActive ? .bold : .semibold,
+                                                design: .rounded
+                                            ))
+                                            .foregroundStyle(.white.opacity(isSelectingQuote ? (isSelectedForQuote ? 1.0 : 0.55) : opacity))
+                                            .shadow(color: isActive ? .white.opacity(0.38) : .clear, radius: isActive ? 12 : 0)
+                                            .blur(radius: isSelectingQuote ? 0 : blurRadius)
+                                            .scaleEffect((isActive && !isSelectingQuote) ? 1.03 : 1.0, anchor: .leading)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                                        if !isSelectingQuote && isHovered {
+                                            Button {
+                                                if let track = player.currentTrack {
+                                                    LyricQuoteWindowController.shared.show(track: track, lines: [line.text])
+                                                }
+                                            } label: {
+                                                Image(systemName: "quote.opening")
+                                                    .font(.system(size: 12, weight: .semibold))
+                                                    .foregroundStyle(.white.opacity(0.85))
+                                                    .padding(7)
+                                                    .background(.white.opacity(0.14), in: Circle())
+                                            }
+                                            .buttonStyle(.plain)
+                                            .help("Share this lyric line as a card")
+                                            .transition(.opacity)
+                                        }
+                                    }
+                                    .animation(.spring(response: 0.36, dampingFraction: 0.84), value: activeIndex)
+                                    .animation(.easeOut(duration: 0.16), value: isHovered)
+                                    .id(line.id)
+                                    .contentShape(Rectangle())
+                                    .onHover { hovering in
+                                        hoveredLineID = hovering ? line.id : (hoveredLineID == line.id ? nil : hoveredLineID)
+                                    }
+                                    .onTapGesture {
+                                        if isSelectingQuote {
+                                            toggleQuoteLineSelection(line.id)
+                                        } else if let time = line.time {
+                                            player.seek(to: max(0, time - (currentOffsetMs / 1000.0)))
+                                        }
+                                    }
+                                }
+
+                                Spacer().frame(height: 80)
+                            }
+                            .padding(.horizontal, 26)
+                        }
+                        .onChange(of: activeIndex) { _, newIdx in
+                            guard preferences.lyricsAutoScroll,
+                                  let newIdx,
+                                  result.lines.indices.contains(newIdx) else { return }
+                            let targetID = result.lines[newIdx].id
+                            withAnimation(.easeInOut(duration: 0.4)) {
+                                proxy.scrollTo(targetID, anchor: .center)
+                            }
+                        }
+                    }
+                    .overlay(alignment: .top) {
+                        if let track = player.currentTrack, (isToolbarVisible || isSelectingQuote) {
+                            lyricsToolbar(result: result, track: track)
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+                    }
+                } else {
+                    ContentUnavailableView {
+                        Label("Lyrics Unavailable", systemImage: "text.quote")
+                    } description: {
+                        Text("No synced lyrics were found for this track.")
+                    } actions: {
+                        Button {
+                            loadedTrackID = nil
+                            Task { await loadLyricsForCurrentTrack() }
+                        } label: {
+                            Label("Retry", systemImage: "arrow.clockwise")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 7)
+                                .liquidGlass(in: Capsule(), interactive: true)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .foregroundStyle(.white.opacity(0.75))
+                }
+            }
+        }
+        .frame(minWidth: 340)
+        .onContinuousHover { phase in
+            switch phase {
+            case .active:
+                revealToolbarTemporarily()
+            case .ended:
+                scheduleToolbarHide(delaySeconds: 1.5)
+            }
+        }
+        .task(id: player.currentTrack?.id) {
+            isSelectingQuote = false
+            selectedLineIDs.removeAll()
+            isToolbarVisible = false
+            toolbarHideTask?.cancel()
+            await loadLyricsForCurrentTrack()
+        }
+    }
+
+    private func revealToolbarTemporarily() {
+        if !isToolbarVisible {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                isToolbarVisible = true
+            }
+        }
+        scheduleToolbarHide(delaySeconds: 3.5)
+    }
+
+    private func scheduleToolbarHide(delaySeconds: Double) {
+        toolbarHideTask?.cancel()
+        toolbarHideTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(delaySeconds * 1_000_000_000))
+            guard !Task.isCancelled, !isSelectingQuote else { return }
+            withAnimation(.easeInOut(duration: 0.25)) {
+                isToolbarVisible = false
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func lyricsToolbar(result: LyricsResult, track: Track) -> some View {
+        HStack(spacing: 8) {
+            if result.isSynced {
+                HStack(spacing: 4) {
+                    Button {
+                        preferences.setLyricsOffsetMs(currentOffsetMs - 250, for: track)
+                        revealToolbarTemporarily()
+                    } label: {
+                        Image(systemName: "minus")
+                            .font(.system(size: 10, weight: .bold))
+                            .frame(width: 20, height: 20)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Delay lyrics by 250ms")
+
+                    Button {
+                        preferences.setLyricsOffsetMs(0, for: track)
+                        revealToolbarTemporarily()
+                    } label: {
+                        let ms = Int(currentOffsetMs.rounded())
+                        Text(ms == 0 ? "Sync 0ms" : (ms > 0 ? "+\(ms)ms" : "\(ms)ms"))
+                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(ms == 0 ? .white.opacity(0.75) : Color.appleMusicRed)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Reset lyrics timing offset")
+
+                    Button {
+                        preferences.setLyricsOffsetMs(currentOffsetMs + 250, for: track)
+                        revealToolbarTemporarily()
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 10, weight: .bold))
+                            .frame(width: 20, height: 20)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Advance lyrics by 250ms")
+                }
+                .foregroundStyle(.white.opacity(0.82))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(.white.opacity(0.10), in: Capsule())
+            }
+
+            Spacer()
+
+            if isSelectingQuote {
+                if !selectedLineIDs.isEmpty {
+                    Button {
+                        let chosen = result.lines
+                            .filter { selectedLineIDs.contains($0.id) }
+                            .map(\.text)
+                        if !chosen.isEmpty {
+                            LyricQuoteWindowController.shared.show(track: track, lines: chosen)
+                            isSelectingQuote = false
+                            selectedLineIDs.removeAll()
+                        }
+                    } label: {
+                        Text("Create Card (\(selectedLineIDs.count))")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.appleMusicRed, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button("Cancel") {
+                    isSelectingQuote = false
+                    selectedLineIDs.removeAll()
+                }
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.75))
+                .buttonStyle(.plain)
+            } else {
+                Button {
+                    isSelectingQuote = true
+                    selectedLineIDs.removeAll()
+                } label: {
+                    Label("Share Quote", systemImage: "square.and.arrow.up")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.88))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(.white.opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Select 1–4 lyric lines to export as a shareable PNG card")
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
+    }
+
+    private func toggleQuoteLineSelection(_ id: Int) {
+        if selectedLineIDs.contains(id) {
+            selectedLineIDs.remove(id)
+        } else if selectedLineIDs.count < 4 {
+            selectedLineIDs.insert(id)
+        }
+    }
+
+    private func loadLyricsForCurrentTrack() async {
+        guard let track = player.currentTrack else {
+            result = nil
+            loadedTrackID = nil
+            return
+        }
+        guard loadedTrackID != track.id else { return }
+        loadedTrackID = track.id
+        isLoading = true
+        result = await LyricsService.shared.fetchLyrics(
+            title: track.title,
+            artist: track.artist,
+            duration: player.duration > 0 ? player.duration : track.duration
+        )
+        isLoading = false
+    }
+}

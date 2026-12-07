@@ -1,0 +1,1045 @@
+import Foundation
+import AVFoundation
+import MediaPlayer
+import CoreAudio
+import AudioToolbox
+import Observation
+import AppKit
+
+/// Bridges Sur Music volume/mute controls directly to macOS System Output Sound (CoreAudio).
+@MainActor
+private final class MacSystemAudioController {
+    var onExternalVolumeChange: ((Float, Bool) -> Void)?
+
+    private var currentDeviceID: AudioObjectID = kAudioObjectUnknown
+    private var isUpdatingInternally = false
+
+    init() {
+        refreshDefaultDevice()
+        installDefaultDeviceListener()
+    }
+
+    var isSupported: Bool {
+        currentDeviceID != kAudioObjectUnknown && hasVolumeControl(deviceID: currentDeviceID)
+    }
+
+    func currentVolume() -> Float {
+        guard currentDeviceID != kAudioObjectUnknown else { return 0.85 }
+        var volume: Float32 = 0.85
+        var size = UInt32(MemoryLayout<Float32>.size)
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let status = AudioObjectGetPropertyData(currentDeviceID, &address, 0, nil, &size, &volume)
+        return status == noErr ? min(max(volume, 0), 1) : 0.85
+    }
+
+    func currentMute() -> Bool {
+        guard currentDeviceID != kAudioObjectUnknown else { return false }
+        var muted: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyMute,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let status = AudioObjectGetPropertyData(currentDeviceID, &address, 0, nil, &size, &muted)
+        return status == noErr ? (muted != 0) : false
+    }
+
+    @discardableResult
+    func setSystemVolume(_ value: Float) -> Bool {
+        guard isSupported else { return false }
+        isUpdatingInternally = true
+        defer { isUpdatingInternally = false }
+
+        var clamped = Float32(min(max(value, 0), 1))
+        let size = UInt32(MemoryLayout<Float32>.size)
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        return AudioObjectSetPropertyData(currentDeviceID, &address, 0, nil, size, &clamped) == noErr
+    }
+
+    @discardableResult
+    func setSystemMute(_ muted: Bool) -> Bool {
+        guard currentDeviceID != kAudioObjectUnknown else { return false }
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyMute,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        guard AudioObjectHasProperty(currentDeviceID, &address) else { return false }
+        isUpdatingInternally = true
+        defer { isUpdatingInternally = false }
+
+        var val: UInt32 = muted ? 1 : 0
+        let size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectSetPropertyData(currentDeviceID, &address, 0, nil, size, &val) == noErr
+    }
+
+    private func hasVolumeControl(deviceID: AudioObjectID) -> Bool {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        return AudioObjectHasProperty(deviceID, &address)
+    }
+
+    private func refreshDefaultDevice() {
+        var deviceID = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let status = AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject),
+            &address,
+            0,
+            nil,
+            &size,
+            &deviceID
+        )
+        guard status == noErr, deviceID != kAudioObjectUnknown else { return }
+        currentDeviceID = deviceID
+        installDeviceVolumeListeners(for: deviceID)
+    }
+
+    private func installDefaultDeviceListener() {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        AudioObjectAddPropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject),
+            &address,
+            DispatchQueue.main
+        ) { [weak self] _, _ in
+            guard let self else { return }
+            self.refreshDefaultDevice()
+            self.onExternalVolumeChange?(self.currentVolume(), self.currentMute())
+        }
+    }
+
+    private func installDeviceVolumeListeners(for deviceID: AudioObjectID) {
+        var volAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        AudioObjectAddPropertyListenerBlock(deviceID, &volAddr, DispatchQueue.main) { [weak self] _, _ in
+            guard let self, !self.isUpdatingInternally else { return }
+            self.onExternalVolumeChange?(self.currentVolume(), self.currentMute())
+        }
+
+        var muteAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyMute,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        AudioObjectAddPropertyListenerBlock(deviceID, &muteAddr, DispatchQueue.main) { [weak self] _, _ in
+            guard let self, !self.isUpdatingInternally else { return }
+            self.onExternalVolumeChange?(self.currentVolume(), self.currentMute())
+        }
+    }
+}
+
+/// Manages local (AVAudioPlayer) and online LastWave/InnerTube (AVPlayer) audio playback,
+/// queue state, scrubbing, and macOS Now Playing / Media Keys integration.
+@MainActor
+@Observable
+final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
+    private(set) var currentTrack: Track?
+    private(set) var isPlaying: Bool = false
+    private(set) var isLoadingStream: Bool = false
+    private(set) var currentTime: TimeInterval = 0
+    private(set) var duration: TimeInterval = 0
+
+    var volume: Float = 0.85 {
+        didSet {
+            let clamped = min(max(volume, 0), 1)
+            if volume != clamped { volume = clamped }
+            guard !isSyncingSystemAudio else { return }
+            if systemAudio.setSystemVolume(volume) {
+                audioPlayer?.volume = isMuted ? 0 : 1.0
+                avPlayer?.volume = isMuted ? 0 : 1.0
+            } else if !isMuted {
+                audioPlayer?.volume = volume
+                avPlayer?.volume = volume
+            }
+        }
+    }
+
+    var isMuted: Bool = false {
+        didSet {
+            guard !isSyncingSystemAudio else { return }
+            if systemAudio.setSystemMute(isMuted) {
+                audioPlayer?.volume = isMuted ? 0 : 1.0
+                avPlayer?.volume = isMuted ? 0 : 1.0
+            } else {
+                let effective = isMuted ? 0 : volume
+                audioPlayer?.volume = effective
+                avPlayer?.volume = effective
+            }
+        }
+    }
+
+    private let systemAudio = MacSystemAudioController()
+    private var isSyncingSystemAudio = false
+
+    var isShuffled: Bool = false
+    var repeatMode: RepeatMode = .off
+    var autoPlayRelated: Bool = true
+
+    var playbackRate: Float = 1.0 {
+        didSet {
+            let clamped = min(max(playbackRate, 0.5), 2.0)
+            if playbackRate != clamped { playbackRate = clamped }
+            audioPlayer?.enableRate = true
+            audioPlayer?.rate = playbackRate
+            if isPlaying, let avPlayer {
+                avPlayer.rate = playbackRate
+            }
+            updateNowPlayingInfo()
+        }
+    }
+
+    private(set) var sleepTimerRemaining: TimeInterval?
+    var stopAfterCurrentTrack: Bool = false
+
+    private(set) var upNext: [Track] = []
+    private(set) var contextTracks: [Track] = []
+    private(set) var history: [Track] = []
+
+    var onTrackPlayed: ((Track) -> Void)?
+    var onPlaybackError: ((String) -> Void)?
+
+    // Local playback
+    private var audioPlayer: AVAudioPlayer?
+    private var progressTimer: Timer?
+    private var sleepTimer: Timer?
+
+    // Online streaming playback
+    private var avPlayer: AVPlayer?
+    private var avTimeObserver: Any?
+    private var avEndObserver: NSObjectProtocol?
+    private var avStatusObserver: NSKeyValueObservation?
+    private var streamResolveTask: Task<Void, Never>?
+    private var relatedFetchTask: Task<Void, Never>?
+    private var prewarmTask: Task<Void, Never>?
+    private var preloadedItems: [String: (item: AVPlayerItem, duration: TimeInterval)] = [:]
+
+    // Crossfade state
+    private var outgoingAVPlayer: AVPlayer?
+    private var outgoingAudioPlayer: AVAudioPlayer?
+    private var crossfadeTask: Task<Void, Never>?
+    private var isCrossfadeTriggeredForCurrentTrack: Bool = false
+    private var incomingFadeMultiplier: Float = 1.0
+
+    private var targetPlayerVolume: Float {
+        isMuted ? 0 : (systemAudio.isSupported ? 1.0 : volume)
+    }
+
+    private var isScrubbing: Bool = false
+
+    override init() {
+        super.init()
+        setupRemoteCommands()
+        if systemAudio.isSupported {
+            isSyncingSystemAudio = true
+            self.volume = systemAudio.currentVolume()
+            self.isMuted = systemAudio.currentMute()
+            isSyncingSystemAudio = false
+        }
+        systemAudio.onExternalVolumeChange = { [weak self] newVol, newMute in
+            guard let self else { return }
+            self.isSyncingSystemAudio = true
+            self.volume = newVol
+            self.isMuted = newMute
+            self.isSyncingSystemAudio = false
+            if self.systemAudio.isSupported {
+                self.audioPlayer?.volume = newMute ? 0 : 1.0
+                self.avPlayer?.volume = newMute ? 0 : 1.0
+            }
+        }
+    }
+
+    // MARK: - Playback Controls
+
+    func play(track: Track, in context: [Track] = []) {
+        if let current = currentTrack, current.id != track.id {
+            history.append(current)
+            if history.count > 100 {
+                history.removeFirst()
+            }
+        }
+
+        if !context.isEmpty {
+            contextTracks = context
+            if let idx = context.firstIndex(where: { $0.id == track.id }) {
+                let remaining = Array(context.dropFirst(idx + 1))
+                upNext = isShuffled ? remaining.shuffled() : remaining
+            } else {
+                upNext = []
+            }
+        }
+
+        startPlayback(of: track)
+
+        if autoPlayRelated, track.isOnline, upNext.count < 3 {
+            prefetchRelatedTracks(for: track)
+        }
+    }
+
+    private func prefetchRelatedTracks(for track: Track) {
+        guard let videoId = track.videoId else { return }
+        relatedFetchTask?.cancel()
+        relatedFetchTask = Task { [weak self] in
+            let related = await LastWaveOnlineService.shared.fetchRelatedTracks(
+                videoId: videoId,
+                artist: track.artist,
+                title: track.title
+            )
+            guard !Task.isCancelled, let self, self.currentTrack?.videoId == videoId else { return }
+            let existingIDs = Set(self.upNext.compactMap(\.videoId) + [videoId])
+            let fresh = related.filter {
+                guard let vid = $0.videoId else { return false }
+                return !existingIDs.contains(vid)
+            }
+            if !fresh.isEmpty {
+                self.upNext.append(contentsOf: fresh)
+                self.prewarmUpcomingTracks()
+            }
+        }
+    }
+
+    func playAll(tracks: [Track], shuffled: Bool = false) {
+        guard !tracks.isEmpty else { return }
+        isShuffled = shuffled
+        let ordered = shuffled ? tracks.shuffled() : tracks
+        guard let first = ordered.first else { return }
+        contextTracks = tracks
+        upNext = Array(ordered.dropFirst())
+        startPlayback(of: first)
+    }
+
+    /// Restores the last played track into the bottom Now Playing bar on app launch (paused, ready to resume).
+    func restoreLastPlayedTrack(_ track: Track) {
+        guard currentTrack == nil else { return }
+        currentTrack = track
+        duration = track.duration
+        currentTime = 0
+        isPlaying = false
+        updateNowPlayingInfo()
+    }
+
+    func togglePlayPause() {
+        if let avPlayer {
+            if isPlaying {
+                avPlayer.pause()
+                isPlaying = false
+            } else {
+                avPlayer.playImmediately(atRate: playbackRate)
+                isPlaying = true
+            }
+            updateNowPlayingInfo()
+            return
+        }
+
+        guard let player = audioPlayer else {
+            if let track = currentTrack {
+                startPlayback(of: track)
+            }
+            return
+        }
+
+        if player.isPlaying {
+            player.pause()
+            isPlaying = false
+            stopTimer()
+        } else {
+            player.enableRate = true
+            player.rate = playbackRate
+            player.play()
+            isPlaying = true
+            startTimer()
+        }
+        updateNowPlayingInfo()
+    }
+
+    func playNext() {
+        if repeatMode == .one, let current = currentTrack {
+            startPlayback(of: current)
+            return
+        }
+
+        if let next = upNext.first {
+            upNext.removeFirst()
+            if let current = currentTrack {
+                history.append(current)
+            }
+            startPlayback(of: next)
+            if autoPlayRelated, next.isOnline, upNext.count < 3 {
+                prefetchRelatedTracks(for: next)
+            }
+            return
+        }
+
+        if repeatMode == .all, !contextTracks.isEmpty {
+            let ordered = isShuffled ? contextTracks.shuffled() : contextTracks
+            if let first = ordered.first {
+                upNext = Array(ordered.dropFirst())
+                if let current = currentTrack {
+                    history.append(current)
+                }
+                startPlayback(of: first)
+                return
+            }
+        }
+
+        // Autoplay related songs if playing an online track and queue ran out
+        if autoPlayRelated, let current = currentTrack, let vid = current.videoId {
+            isLoadingStream = true
+            Task { [weak self] in
+                let related = await LastWaveOnlineService.shared.fetchRelatedTracks(
+                    videoId: vid,
+                    artist: current.artist,
+                    title: current.title
+                )
+                guard let self else { return }
+                if let first = related.first {
+                    self.history.append(current)
+                    self.upNext = Array(related.dropFirst())
+                    self.startPlayback(of: first)
+                } else {
+                    self.stopPlayback()
+                }
+            }
+            return
+        }
+
+        stopPlayback()
+    }
+
+    func playPrevious() {
+        if currentTime > 3.0 {
+            seek(to: 0)
+            return
+        }
+
+        if let previous = history.popLast() {
+            if let current = currentTrack {
+                upNext.insert(current, at: 0)
+            }
+            startPlayback(of: previous)
+        } else {
+            seek(to: 0)
+        }
+    }
+
+    func toggleShuffle() {
+        isShuffled.toggle()
+        if isShuffled {
+            upNext.shuffle()
+        } else if let current = currentTrack,
+                  let idx = contextTracks.firstIndex(where: { $0.id == current.id }) {
+            upNext = Array(contextTracks.dropFirst(idx + 1))
+        }
+    }
+
+    func cycleRepeatMode() {
+        switch repeatMode {
+        case .off: repeatMode = .all
+        case .all: repeatMode = .one
+        case .one: repeatMode = .off
+        }
+    }
+
+    func beginScrubbing() {
+        isScrubbing = true
+    }
+
+    func endScrubbing(at time: TimeInterval) {
+        isScrubbing = false
+        seek(to: time)
+    }
+
+    func seek(to time: TimeInterval) {
+        let clamped = min(max(time, 0), duration)
+        if let avPlayer {
+            let cmTime = CMTime(seconds: clamped, preferredTimescale: 600)
+            avPlayer.seek(to: cmTime)
+        }
+        audioPlayer?.currentTime = clamped
+        currentTime = clamped
+        updateNowPlayingInfo()
+    }
+
+    // MARK: - Sleep Timer
+
+    func setSleepTimer(minutes: Int?) {
+        sleepTimer?.invalidate()
+        sleepTimer = nil
+        stopAfterCurrentTrack = false
+
+        guard let minutes, minutes > 0 else {
+            sleepTimerRemaining = nil
+            return
+        }
+
+        sleepTimerRemaining = TimeInterval(minutes * 60)
+        sleepTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, let remaining = self.sleepTimerRemaining else { return }
+                let next = remaining - 1
+                if next <= 0 {
+                    self.sleepTimer?.invalidate()
+                    self.sleepTimer = nil
+                    self.sleepTimerRemaining = nil
+                    if self.isPlaying {
+                        self.togglePlayPause()
+                    }
+                } else {
+                    self.sleepTimerRemaining = next
+                }
+            }
+        }
+    }
+
+    func setStopAfterCurrentTrack() {
+        sleepTimer?.invalidate()
+        sleepTimer = nil
+        sleepTimerRemaining = nil
+        stopAfterCurrentTrack = true
+    }
+
+    // MARK: - Queue Management
+
+    func playNextInQueue(_ track: Track) {
+        if currentTrack == nil {
+            play(track: track)
+        } else {
+            upNext.insert(track, at: 0)
+            prewarmUpcomingTracks()
+        }
+    }
+
+    func appendToQueue(_ track: Track) {
+        if currentTrack == nil {
+            play(track: track)
+        } else {
+            upNext.append(track)
+            if upNext.count <= 2 {
+                prewarmUpcomingTracks()
+            }
+        }
+    }
+
+    func removeFromQueue(at offsets: IndexSet) {
+        upNext.remove(atOffsets: offsets)
+    }
+
+    func clearQueue() {
+        upNext.removeAll()
+    }
+
+    func jumpToQueuedTrack(_ track: Track) {
+        guard let idx = upNext.firstIndex(where: { $0.id == track.id }) else { return }
+        if let current = currentTrack {
+            history.append(current)
+        }
+        let skipped = upNext.prefix(idx)
+        history.append(contentsOf: skipped)
+        upNext.removeFirst(idx + 1)
+        startPlayback(of: track)
+
+        if autoPlayRelated, track.isOnline, upNext.count < 3 {
+            prefetchRelatedTracks(for: track)
+        }
+    }
+
+    // MARK: - Internal Playback
+
+    private func startPlayback(of track: Track, preserveOutgoing: Bool = false) {
+        cleanupPlayers(preserveOutgoing: preserveOutgoing)
+        isCrossfadeTriggeredForCurrentTrack = false
+        if !preserveOutgoing {
+            incomingFadeMultiplier = 1.0
+        }
+        currentTrack = track
+        currentTime = 0
+        duration = track.duration
+
+        // Prefetch synced lyrics immediately so opening Lyrics or Now Playing is instant
+        Task {
+            _ = await LyricsService.shared.fetchLyrics(
+                title: track.title,
+                artist: track.artist,
+                duration: track.duration
+            )
+        }
+
+        // Pre-warm next 2 queued tracks (stream URL + AVPlayerItem asset headers + lyrics)
+        prewarmUpcomingTracks()
+
+        if track.isOnline, let localURL = track.localFileURL, FileManager.default.fileExists(atPath: localURL.path) {
+            startLocalPlayback(of: track, fileURL: localURL)
+        } else if let videoId = track.videoId {
+            startOnlinePlayback(of: track, videoId: videoId)
+        } else {
+            startLocalPlayback(of: track, fileURL: track.url)
+        }
+    }
+
+    private func startLocalPlayback(of track: Track, fileURL: URL) {
+        do {
+            let player = try AVAudioPlayer(contentsOf: fileURL)
+            player.delegate = self
+            player.enableRate = true
+            player.rate = playbackRate
+            player.volume = targetPlayerVolume * incomingFadeMultiplier
+            player.prepareToPlay()
+            player.play()
+
+            audioPlayer = player
+            duration = player.duration > 0 ? player.duration : track.duration
+            isPlaying = true
+            isLoadingStream = false
+            startTimer()
+            updateNowPlayingInfo()
+            onTrackPlayed?(track)
+        } catch {
+            isPlaying = false
+            onPlaybackError?("Could not play \"\(track.title)\": \(error.localizedDescription)")
+        }
+    }
+
+    private func prewarmUpcomingTracks() {
+        prewarmTask?.cancel()
+        let upcoming = Array(upNext.prefix(2))
+        guard !upcoming.isEmpty else { return }
+
+        prewarmTask = Task { [weak self] in
+            for track in upcoming {
+                guard !Task.isCancelled else { return }
+
+                // Prefetch synced lyrics in background
+                Task {
+                    _ = await LyricsService.shared.fetchLyrics(
+                        title: track.title,
+                        artist: track.artist,
+                        duration: track.duration
+                    )
+                }
+
+                guard let videoId = track.videoId,
+                      self?.preloadedItems[videoId] == nil else {
+                    continue
+                }
+
+                if let resolved = try? await LastWaveOnlineService.shared.resolveStream(videoId: videoId) {
+                    guard !Task.isCancelled, let self else { return }
+                    let asset = AVURLAsset(
+                        url: resolved.url,
+                        options: ["AVURLAssetHTTPHeaderFieldsKey": resolved.headers]
+                    )
+                    // Pre-load moov atom / playability & duration so clicking Next is instant
+                    _ = try? await asset.load(.isPlayable)
+                    let loadedDur = (try? await asset.load(.duration)).map(CMTimeGetSeconds) ?? track.duration
+                    let safeDur = (loadedDur.isFinite && loadedDur > 0) ? loadedDur : track.duration
+
+                    let item = AVPlayerItem(asset: asset)
+                    item.preferredForwardBufferDuration = 3.0
+                    item.audioMix = await EqualizerEngine.shared.makeAudioMix(for: asset)
+                    self.preloadedItems[videoId] = (item, safeDur)
+                    if self.preloadedItems.count > 4 {
+                        let keepIDs = Set(self.upNext.prefix(3).compactMap(\.videoId))
+                        self.preloadedItems = self.preloadedItems.filter { keepIDs.contains($0.key) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func startOnlinePlayback(of track: Track, videoId: String) {
+        // Instant path: if AVPlayerItem was already pre-warmed, start immediately with zero resolve delay!
+        if let preloaded = preloadedItems.removeValue(forKey: videoId) {
+            let player = AVPlayer(playerItem: preloaded.item)
+            player.volume = self.targetPlayerVolume * self.incomingFadeMultiplier
+            player.automaticallyWaitsToMinimizeStalling = false
+
+            self.avPlayer = player
+            self.attachAVPlayerObservers(to: player, item: preloaded.item)
+            player.playImmediately(atRate: self.playbackRate)
+
+            self.isLoadingStream = false
+            self.isPlaying = true
+            if preloaded.duration > 0 {
+                self.duration = preloaded.duration
+            }
+            self.updateNowPlayingInfo()
+            self.onTrackPlayed?(track)
+            return
+        }
+
+        isLoadingStream = true
+        isPlaying = false
+
+        streamResolveTask = Task { [weak self] in
+            do {
+                let resolved: (url: URL, headers: [String: String])
+                do {
+                    resolved = try await LastWaveOnlineService.shared.resolveStream(videoId: videoId)
+                } catch {
+                    // Brief automatic retry if initial network/visitorData handshake hiccupped
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                    guard !Task.isCancelled else { return }
+                    resolved = try await LastWaveOnlineService.shared.resolveStream(videoId: videoId)
+                }
+                guard !Task.isCancelled, let self, self.currentTrack?.id == track.id else { return }
+
+                let asset = AVURLAsset(
+                    url: resolved.url,
+                    options: ["AVURLAssetHTTPHeaderFieldsKey": resolved.headers]
+                )
+                let item = AVPlayerItem(asset: asset)
+                item.preferredForwardBufferDuration = 2.5
+                item.audioMix = await EqualizerEngine.shared.makeAudioMix(for: asset)
+                let player = AVPlayer(playerItem: item)
+                player.volume = self.targetPlayerVolume * self.incomingFadeMultiplier
+                player.automaticallyWaitsToMinimizeStalling = false
+
+                self.avPlayer = player
+                self.attachAVPlayerObservers(to: player, item: item)
+                player.playImmediately(atRate: self.playbackRate)
+
+                self.isPlaying = true
+                self.updateNowPlayingInfo()
+                self.onTrackPlayed?(track)
+
+                if let loadedDuration = try? await asset.load(.duration) {
+                    let secs = CMTimeGetSeconds(loadedDuration)
+                    if secs.isFinite && secs > 0, self.currentTrack?.id == track.id {
+                        self.duration = secs
+                        self.updateNowPlayingInfo()
+                    }
+                }
+            } catch {
+                guard !Task.isCancelled, let self else { return }
+                self.isLoadingStream = false
+                self.isPlaying = false
+                self.onPlaybackError?("Could not stream \"\(track.title)\": \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func attachAVPlayerObservers(to player: AVPlayer, item: AVPlayerItem) {
+        let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
+        avTimeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+            Task { @MainActor [weak self] in
+                guard let self, !self.isScrubbing else { return }
+                let secs = CMTimeGetSeconds(time)
+                if secs.isFinite && secs >= 0 {
+                    self.currentTime = secs
+                    self.checkCrossfadeTrigger(currentTime: secs)
+                }
+            }
+        }
+
+        avEndObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleTrackFinished()
+            }
+        }
+
+        avStatusObserver = player.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] observedPlayer, _ in
+            let status = observedPlayer.timeControlStatus
+            Task { @MainActor [weak self] in
+                guard let self, self.avPlayer === observedPlayer else { return }
+                switch status {
+                case .waitingToPlayAtSpecifiedRate:
+                    self.isLoadingStream = true
+                case .playing, .paused:
+                    self.isLoadingStream = false
+                @unknown default:
+                    self.isLoadingStream = false
+                }
+            }
+        }
+    }
+
+    private func handleTrackFinished() {
+        if stopAfterCurrentTrack {
+            stopAfterCurrentTrack = false
+            stopPlayback()
+        } else {
+            playNext()
+        }
+    }
+
+    private func cleanupPlayers(preserveOutgoing: Bool = false) {
+        streamResolveTask?.cancel()
+        streamResolveTask = nil
+
+        if !preserveOutgoing {
+            cleanupOutgoingPlayers()
+        }
+
+        stopTimer()
+        audioPlayer?.stop()
+        audioPlayer = nil
+
+        if let obs = avTimeObserver, let oldPlayer = avPlayer {
+            oldPlayer.removeTimeObserver(obs)
+        }
+        avTimeObserver = nil
+        avStatusObserver?.invalidate()
+        avStatusObserver = nil
+
+        if let endObs = avEndObserver {
+            NotificationCenter.default.removeObserver(endObs)
+        }
+        avEndObserver = nil
+
+        let oldPlayer = avPlayer
+        avPlayer = nil
+        oldPlayer?.pause()
+        oldPlayer?.replaceCurrentItem(with: nil)
+        isLoadingStream = false
+    }
+
+    private func cleanupOutgoingPlayers() {
+        crossfadeTask?.cancel()
+        crossfadeTask = nil
+
+        outgoingAudioPlayer?.stop()
+        outgoingAudioPlayer = nil
+
+        if let oldOut = outgoingAVPlayer {
+            outgoingAVPlayer = nil
+            oldOut.pause()
+            oldOut.replaceCurrentItem(with: nil)
+        }
+        incomingFadeMultiplier = 1.0
+    }
+
+    private func checkCrossfadeTrigger(currentTime secs: TimeInterval) {
+        let fadeDuration = AppPreferences.shared.crossfadeSeconds
+        guard fadeDuration > 0,
+              !isCrossfadeTriggeredForCurrentTrack,
+              isPlaying,
+              repeatMode != .one,
+              !stopAfterCurrentTrack,
+              duration > fadeDuration + 5.0,
+              secs >= duration - fadeDuration,
+              !upNext.isEmpty
+        else { return }
+
+        isCrossfadeTriggeredForCurrentTrack = true
+        beginCrossfadeToNextTrack(fadeDuration: fadeDuration)
+    }
+
+    private func beginCrossfadeToNextTrack(fadeDuration: TimeInterval) {
+        cleanupOutgoingPlayers()
+
+        // Detach observers from current player and move it to outgoing slot
+        if let obs = avTimeObserver, let activeAV = avPlayer {
+            activeAV.removeTimeObserver(obs)
+        }
+        avTimeObserver = nil
+        avStatusObserver?.invalidate()
+        avStatusObserver = nil
+        if let endObs = avEndObserver {
+            NotificationCenter.default.removeObserver(endObs)
+        }
+        avEndObserver = nil
+
+        if let activeAV = avPlayer {
+            outgoingAVPlayer = activeAV
+            avPlayer = nil
+        }
+        if let activeLocal = audioPlayer {
+            activeLocal.delegate = nil
+            outgoingAudioPlayer = activeLocal
+            audioPlayer = nil
+        }
+
+        let outStartVolume = targetPlayerVolume
+        incomingFadeMultiplier = 0.0
+
+        let next = upNext.removeFirst()
+        if let current = currentTrack {
+            history.append(current)
+        }
+        startPlayback(of: next, preserveOutgoing: true)
+        if autoPlayRelated, next.isOnline, upNext.count < 3 {
+            prefetchRelatedTracks(for: next)
+        }
+
+        crossfadeTask = Task { @MainActor [weak self] in
+            let stepNs: UInt64 = 33_000_000 // ~30 fps smooth ramp
+            let start = Date()
+            while !Task.isCancelled {
+                let elapsed = Date().timeIntervalSince(start)
+                let progress = min(1.0, max(0.0, elapsed / fadeDuration))
+                let angle = Float(progress * (.pi / 2.0))
+                let outGain = cos(angle)
+                let inGain = sin(angle)
+
+                guard let self else { return }
+                self.outgoingAVPlayer?.volume = outStartVolume * outGain
+                self.outgoingAudioPlayer?.volume = outStartVolume * outGain
+                self.incomingFadeMultiplier = inGain
+                let activeVol = self.targetPlayerVolume * inGain
+                self.avPlayer?.volume = activeVol
+                self.audioPlayer?.volume = activeVol
+
+                if progress >= 1.0 {
+                    break
+                }
+                try? await Task.sleep(nanoseconds: stepNs)
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.incomingFadeMultiplier = 1.0
+            let fullVol = self.targetPlayerVolume
+            self.avPlayer?.volume = fullVol
+            self.audioPlayer?.volume = fullVol
+            self.cleanupOutgoingPlayers()
+        }
+    }
+
+    private func stopPlayback() {
+        cleanupPlayers()
+        isPlaying = false
+        currentTime = 0
+        updateNowPlayingInfo()
+    }
+
+    private func startTimer() {
+        stopTimer()
+        progressTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, let player = self.audioPlayer, !self.isScrubbing else { return }
+                let secs = player.currentTime
+                self.currentTime = secs
+                self.checkCrossfadeTrigger(currentTime: secs)
+            }
+        }
+    }
+
+    private func stopTimer() {
+        progressTimer?.invalidate()
+        progressTimer = nil
+    }
+
+    // MARK: - AVAudioPlayerDelegate
+
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if flag {
+                self.handleTrackFinished()
+            } else {
+                self.isPlaying = false
+                self.stopTimer()
+            }
+        }
+    }
+
+    // MARK: - macOS Media Keys & Now Playing Info
+
+    private func setupRemoteCommands() {
+        let center = MPRemoteCommandCenter.shared()
+
+        center.playCommand.isEnabled = true
+        center.playCommand.addTarget { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, !self.isPlaying else { return }
+                self.togglePlayPause()
+            }
+            return .success
+        }
+
+        center.pauseCommand.isEnabled = true
+        center.pauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.isPlaying else { return }
+                self.togglePlayPause()
+            }
+            return .success
+        }
+
+        center.togglePlayPauseCommand.isEnabled = true
+        center.togglePlayPauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.togglePlayPause()
+            }
+            return .success
+        }
+
+        center.nextTrackCommand.isEnabled = true
+        center.nextTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.playNext()
+            }
+            return .success
+        }
+
+        center.previousTrackCommand.isEnabled = true
+        center.previousTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.playPrevious()
+            }
+            return .success
+        }
+
+        center.changePlaybackPositionCommand.isEnabled = true
+        center.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let posEvent = event as? MPChangePlaybackPositionCommandEvent else {
+                return .commandFailed
+            }
+            Task { @MainActor [weak self] in
+                self?.seek(to: posEvent.positionTime)
+            }
+            return .success
+        }
+    }
+
+    private func updateNowPlayingInfo() {
+        let center = MPNowPlayingInfoCenter.default()
+        guard let track = currentTrack else {
+            center.nowPlayingInfo = nil
+            center.playbackState = .stopped
+            return
+        }
+
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: track.title,
+            MPMediaItemPropertyArtist: track.artist,
+            MPMediaItemPropertyAlbumTitle: track.album,
+            MPMediaItemPropertyPlaybackDuration: duration,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
+        ]
+
+        if let data = track.artworkData, let nsImage = NSImage(data: data) {
+            let artwork = MPMediaItemArtwork(boundsSize: nsImage.size) { _ in nsImage }
+            info[MPMediaItemPropertyArtwork] = artwork
+        }
+
+        center.nowPlayingInfo = info
+        center.playbackState = isPlaying ? .playing : .paused
+    }
+}

@@ -1,0 +1,123 @@
+import SwiftUI
+import AppKit
+
+@main
+struct AppleMusicCloneApp: App {
+    @State private var player = AudioPlayerEngine()
+    @State private var library = MusicLibraryStore()
+    @State private var preferences = AppPreferences.shared
+    @State private var keyMonitorInstalled = false
+
+    init() {
+        NSApplication.shared.setActivationPolicy(.regular)
+    }
+
+    var body: some Scene {
+        WindowGroup("Sur Music") {
+            ContentView(player: player, library: library, preferences: preferences)
+                .tint(Color.appleMusicRed)
+                .onAppear {
+                    installSpacebarShortcutMonitorIfNeeded()
+                }
+        }
+        .windowStyle(.titleBar)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("Add Music Folder...") {
+                    library.promptAndImportFolder()
+                }
+                .keyboardShortcut("o", modifiers: [.command])
+
+                Button("Add Audio Files...") {
+                    library.promptAndImportFiles()
+                }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+
+                Divider()
+
+                Button("New Playlist") {
+                    library.createPlaylist(name: "New Playlist")
+                }
+                .keyboardShortcut("n", modifiers: [.command])
+            }
+
+            CommandMenu("Controls") {
+                Button(player.isPlaying ? "Pause" : "Play") {
+                    player.togglePlayPause()
+                }
+                .keyboardShortcut("p", modifiers: [.command, .option])
+                .disabled(player.currentTrack == nil)
+
+                Button("Next") {
+                    player.playNext()
+                }
+                .keyboardShortcut(.rightArrow, modifiers: [.command])
+                .disabled(player.currentTrack == nil)
+
+                Button("Previous") {
+                    player.playPrevious()
+                }
+                .keyboardShortcut(.leftArrow, modifiers: [.command])
+                .disabled(player.currentTrack == nil)
+
+                Divider()
+
+                Button(player.isShuffled ? "Shuffle Off" : "Shuffle On") {
+                    player.toggleShuffle()
+                }
+                .keyboardShortcut("s", modifiers: [.command, .option])
+
+                Button("Cycle Repeat Mode") {
+                    player.cycleRepeatMode()
+                }
+                .keyboardShortcut("r", modifiers: [.command])
+
+                Divider()
+
+                Button("Volume Up") {
+                    player.volume += 0.08
+                }
+                .keyboardShortcut(.upArrow, modifiers: [.command])
+
+                Button("Volume Down") {
+                    player.volume -= 0.08
+                }
+                .keyboardShortcut(.downArrow, modifiers: [.command])
+            }
+        }
+
+        Window("Sur Music MiniPlayer", id: "miniplayer") {
+            MiniPlayerView(player: player)
+                .tint(Color.appleMusicRed)
+        }
+        .windowResizability(.contentSize)
+
+        Settings {
+            SettingsView(player: player, library: library, preferences: preferences)
+                .tint(Color.appleMusicRed)
+                .frame(minWidth: 640, minHeight: 520)
+        }
+    }
+
+    private func installSpacebarShortcutMonitorIfNeeded() {
+        guard !keyMonitorInstalled else { return }
+        keyMonitorInstalled = true
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [player] event in
+            // Key code 49 = Spacebar, with no Command/Option/Control modifiers.
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            guard event.keyCode == 49, flags.isEmpty else {
+                return event
+            }
+            // Never steal Spacebar while typing in a TextField / NSTextView.
+            if let responder = event.window?.firstResponder,
+               responder is NSText || responder is NSTextView {
+                return event
+            }
+            if player.currentTrack != nil {
+                player.togglePlayPause()
+                return nil
+            }
+            return event
+        }
+    }
+}
