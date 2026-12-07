@@ -249,10 +249,32 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
     }
 
     private var isScrubbing: Bool = false
+    private var lastPlaybackClockDate: Date = Date()
+    private var pendingResumeTime: TimeInterval = 0
+    private var pendingResumeTrackKey: String = ""
+    private var lastSavedPositionTick: Int = -1
+    private var terminateObserver: NSObjectProtocol?
+
+    /// Smooth 60fps-interpolated playback position without triggering @Observable redraws.
+    var livePlaybackTime: TimeInterval {
+        guard isPlaying, !isScrubbing else { return currentTime }
+        let elapsed = max(0, Date().timeIntervalSince(lastPlaybackClockDate))
+        return min(duration > 0 ? duration : .infinity, currentTime + elapsed * Double(playbackRate))
+    }
 
     override init() {
         super.init()
         setupRemoteCommands()
+        terminateObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                AppPreferences.shared.savePlaybackPosition(track: self.currentTrack, time: self.livePlaybackTime)
+            }
+        }
         if systemAudio.isSupported {
             isSyncingSystemAudio = true
             self.volume = systemAudio.currentVolume()
@@ -331,12 +353,16 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
         startPlayback(of: first)
     }
 
-    /// Restores the last played track into the bottom Now Playing bar on app launch (paused, ready to resume).
+    /// Restores the last played track and timeline position into the bottom Now Playing bar on app launch.
     func restoreLastPlayedTrack(_ track: Track) {
         guard currentTrack == nil else { return }
+        let savedTime = AppPreferences.shared.savedPlaybackTime(for: track)
+        let clampedSaved = (track.duration > 0 && savedTime < track.duration - 2) ? savedTime : (track.duration == 0 ? savedTime : 0)
         currentTrack = track
         duration = track.duration
-        currentTime = 0
+        currentTime = clampedSaved
+        pendingResumeTime = clampedSaved
+        pendingResumeTrackKey = AppPreferences.shared.playbackKey(for: track)
         isPlaying = false
         updateNowPlayingInfo()
     }
@@ -346,6 +372,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
             if isPlaying {
                 avPlayer.pause()
                 isPlaying = false
+                AppPreferences.shared.savePlaybackPosition(track: currentTrack, time: livePlaybackTime)
             } else {
                 avPlayer.playImmediately(atRate: playbackRate)
                 isPlaying = true
@@ -607,6 +634,11 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
             player.rate = playbackRate
             player.volume = targetPlayerVolume * incomingFadeMultiplier
             player.prepareToPlay()
+            let resumeAt = consumePendingResumeTime(for: track)
+            if resumeAt > 1.0 && resumeAt < player.duration - 1.5 {
+                player.currentTime = resumeAt
+                currentTime = resumeAt
+            }
             player.play()
 
             audioPlayer = player
@@ -678,6 +710,12 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
 
             self.avPlayer = player
             self.attachAVPlayerObservers(to: player, item: preloaded.item)
+            let resumeAt = self.consumePendingResumeTime(for: track)
+            if resumeAt > 1.0 {
+                let cm = CMTime(seconds: resumeAt, preferredTimescale: 600)
+                player.seek(to: cm)
+                self.currentTime = resumeAt
+            }
             player.playImmediately(atRate: self.playbackRate)
 
             self.isLoadingStream = false
@@ -719,6 +757,12 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
 
                 self.avPlayer = player
                 self.attachAVPlayerObservers(to: player, item: item)
+                let resumeAt = self.consumePendingResumeTime(for: track)
+                if resumeAt > 1.0 {
+                    let cm = CMTime(seconds: resumeAt, preferredTimescale: 600)
+                    await player.seek(to: cm)
+                    self.currentTime = resumeAt
+                }
                 player.playImmediately(atRate: self.playbackRate)
 
                 self.isPlaying = true
@@ -748,7 +792,9 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                 guard let self, !self.isScrubbing else { return }
                 let secs = CMTimeGetSeconds(time)
                 if secs.isFinite && secs >= 0 {
+                    self.lastPlaybackClockDate = Date()
                     self.currentTime = secs
+                    self.persistPositionIfNeeded(secs)
                     self.checkCrossfadeTrigger(currentTime: secs)
                 }
             }
@@ -927,13 +973,35 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
         updateNowPlayingInfo()
     }
 
+    private func consumePendingResumeTime(for track: Track) -> TimeInterval {
+        let key = AppPreferences.shared.playbackKey(for: track)
+        guard pendingResumeTrackKey == key, pendingResumeTime > 1.0 else {
+            pendingResumeTime = 0
+            pendingResumeTrackKey = ""
+            return 0
+        }
+        let t = pendingResumeTime
+        pendingResumeTime = 0
+        pendingResumeTrackKey = ""
+        return t
+    }
+
+    private func persistPositionIfNeeded(_ secs: TimeInterval) {
+        let tick = Int(secs)
+        guard tick != lastSavedPositionTick, tick % 2 == 0 else { return }
+        lastSavedPositionTick = tick
+        AppPreferences.shared.savePlaybackPosition(track: currentTrack, time: secs)
+    }
+
     private func startTimer() {
         stopTimer()
         progressTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, let player = self.audioPlayer, !self.isScrubbing else { return }
                 let secs = player.currentTime
+                self.lastPlaybackClockDate = Date()
                 self.currentTime = secs
+                self.persistPositionIfNeeded(secs)
                 self.checkCrossfadeTrigger(currentTime: secs)
             }
         }

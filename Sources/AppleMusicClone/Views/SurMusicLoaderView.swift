@@ -42,58 +42,70 @@ struct SurMusicBrandLockup: View {
     }
 }
 
-/// Modern, music-themed loading indicator featuring the Sur Music logo, sonic pulse rings, and animated equalizer bars.
+/// Modern, music-themed Liquid Glass loading indicator with an orbital sonic ring and equalizer waveform (no logo).
 struct SurMusicBrandLoader: View {
     var message: String = "Loading..."
     var lightForeground: Bool = false
 
     @State private var pulse = false
+    @State private var spin = false
 
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 16) {
             ZStack {
-                // Soft expanding sonic ripple rings
+                // Ambient accent glow
                 Circle()
-                    .stroke(Color.appleMusicRed.opacity(pulse ? 0.0 : 0.35), lineWidth: 2)
-                    .frame(width: 64, height: 64)
-                    .scaleEffect(pulse ? 1.85 : 1.0)
-                    .animation(.easeOut(duration: 1.5).repeatForever(autoreverses: false), value: pulse)
+                    .fill(Color.appleMusicRed.opacity(0.24))
+                    .frame(width: 76, height: 76)
+                    .blur(radius: 18)
+                    .scaleEffect(pulse ? 1.15 : 0.90)
+                    .animation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true), value: pulse)
 
+                // Frosted Liquid Glass disc
                 Circle()
-                    .stroke(Color.appleMusicRed.opacity(pulse ? 0.0 : 0.25), lineWidth: 1.5)
-                    .frame(width: 64, height: 64)
-                    .scaleEffect(pulse ? 1.5 : 0.95)
-                    .animation(.easeOut(duration: 1.5).repeatForever(autoreverses: false).delay(0.45), value: pulse)
+                    .fill(.ultraThinMaterial)
+                    .frame(width: 66, height: 66)
+                    .overlay(
+                        Circle().stroke(.white.opacity(0.22), lineWidth: 0.9)
+                    )
 
-                // Ambient red glow
+                // Rotating gradient sonic arc
                 Circle()
-                    .fill(Color.appleMusicRed.opacity(0.28))
-                    .frame(width: 72, height: 72)
-                    .blur(radius: 16)
-                    .scaleEffect(pulse ? 1.12 : 0.92)
-                    .animation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true), value: pulse)
+                    .trim(from: 0.08, to: 0.72)
+                    .stroke(
+                        AngularGradient(
+                            colors: [Color.appleMusicRed.opacity(0.05), Color.appleMusicRed, .white.opacity(0.9)],
+                            center: .center
+                        ),
+                        style: StrokeStyle(lineWidth: 3.2, lineCap: .round)
+                    )
+                    .frame(width: 66, height: 66)
+                    .rotationEffect(.degrees(spin ? 360 : 0))
+                    .animation(.linear(duration: 1.05).repeatForever(autoreverses: false), value: spin)
 
-                // Sur Music Logo Badge
-                SurMusicLogoMark(size: 58)
-                    .scaleEffect(pulse ? 1.05 : 0.96)
-                    .animation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true), value: pulse)
+                // Centered 5-bar animated equalizer
+                MusicWaveformBars(
+                    barCount: 5,
+                    width: 3,
+                    maxHeight: 22,
+                    tint: lightForeground ? .white : Color.appleMusicRed
+                )
             }
-            .frame(width: 110, height: 96)
+            .frame(width: 84, height: 84)
 
-            // Dancing 5-bar waveform + label
-            VStack(spacing: 10) {
-                MusicWaveformBars(barCount: 5, width: 3.5, maxHeight: 18, tint: lightForeground ? .white : Color.appleMusicRed)
-
-                if !message.isEmpty {
-                    Text(message)
-                        .font(.system(size: 13.5, weight: .medium, design: .rounded))
-                        .foregroundStyle(lightForeground ? Color.white.opacity(0.78) : Color.secondary)
-                        .multilineTextAlignment(.center)
-                }
+            if !message.isEmpty {
+                Text(message)
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundStyle(lightForeground ? Color.white.opacity(0.82) : Color.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .liquidGlass(in: Capsule())
             }
         }
         .onAppear {
             pulse = true
+            spin = true
         }
     }
 }

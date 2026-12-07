@@ -121,17 +121,28 @@ struct LyricsSidePanel: View {
                                                 .foregroundStyle(isSelectedForQuote ? Color.appleMusicRed : .white.opacity(0.45))
                                         }
 
-                                        Text(line.text)
-                                            .font(.system(
-                                                size: isActive ? preferences.lyricsFontSize.activeFontSize : preferences.lyricsFontSize.inactiveFontSize,
-                                                weight: isActive ? .bold : .semibold,
-                                                design: .rounded
-                                            ))
-                                            .foregroundStyle(.white.opacity(isSelectingQuote ? (isSelectedForQuote ? 1.0 : 0.55) : opacity))
-                                            .shadow(color: isActive ? .white.opacity(0.38) : .clear, radius: isActive ? 12 : 0)
-                                            .blur(radius: isSelectingQuote ? 0 : blurRadius)
-                                            .scaleEffect((isActive && !isSelectingQuote) ? 1.03 : 1.0, anchor: .leading)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                        Group {
+                                            if isActive && !isSelectingQuote && preferences.lyricsWordByWord && !line.words.isEmpty {
+                                                KaraokeActiveLineView(
+                                                    line: line,
+                                                    player: player,
+                                                    offsetMs: currentOffsetMs,
+                                                    fontSize: preferences.lyricsFontSize.activeFontSize
+                                                )
+                                            } else {
+                                                Text(line.text)
+                                                    .font(.system(
+                                                        size: isActive ? preferences.lyricsFontSize.activeFontSize : preferences.lyricsFontSize.inactiveFontSize,
+                                                        weight: isActive ? .bold : .semibold,
+                                                        design: .rounded
+                                                    ))
+                                                    .foregroundStyle(.white.opacity(isSelectingQuote ? (isSelectedForQuote ? 1.0 : 0.55) : opacity))
+                                            }
+                                        }
+                                        .shadow(color: isActive ? .white.opacity(0.38) : .clear, radius: isActive ? 12 : 0)
+                                        .blur(radius: isSelectingQuote ? 0 : blurRadius)
+                                        .scaleEffect((isActive && !isSelectingQuote) ? 1.03 : 1.0, anchor: .leading)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
 
                                         if !isSelectingQuote && isHovered {
                                             Button {
@@ -366,5 +377,41 @@ struct LyricsSidePanel: View {
             duration: player.duration > 0 ? player.duration : track.duration
         )
         isLoading = false
+    }
+}
+
+/// Renders only the currently active lyric line at 60fps via TimelineView without triggering whole-app redraws.
+private struct KaraokeActiveLineView: View {
+    let line: LyricLine
+    @Bindable var player: AudioPlayerEngine
+    let offsetMs: Double
+    let fontSize: CGFloat
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !player.isPlaying)) { _ in
+            let t = player.livePlaybackTime + 0.18 + (offsetMs / 1000.0)
+            Text(attributedWords(at: t))
+                .font(.system(size: fontSize, weight: .bold, design: .rounded))
+        }
+    }
+
+    private func attributedWords(at t: TimeInterval) -> AttributedString {
+        var result = AttributedString()
+        for (idx, word) in line.words.enumerated() {
+            var part = AttributedString(idx == 0 ? word.text : " \(word.text)")
+            let wordOpacity: Double
+            if t >= word.endTime {
+                wordOpacity = 1.0
+            } else if t >= word.time {
+                let span = max(0.05, word.endTime - word.time)
+                let progress = min(1.0, max(0.0, (t - word.time) / span))
+                wordOpacity = 0.42 + 0.58 * progress
+            } else {
+                wordOpacity = 0.36
+            }
+            part.foregroundColor = .white.opacity(wordOpacity)
+            result.append(part)
+        }
+        return result
     }
 }

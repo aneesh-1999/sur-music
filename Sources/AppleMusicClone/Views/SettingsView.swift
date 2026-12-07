@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var storageSummary: (count: Int, formattedSize: String) = (0, "0 KB")
     @State private var showClearDownloadsAlert = false
     @State private var statusBanner: String?
+    @State private var updater = AppUpdaterService.shared
 
     private let speeds: [Float] = [0.75, 1.0, 1.25, 1.5]
 
@@ -156,11 +157,39 @@ struct SettingsView: View {
 
                         Divider().opacity(0.4)
 
+                        Toggle(isOn: $preferences.lyricsWordByWord) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Word-by-Word Karaoke")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text("Highlight each word progressively as the line is sung")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .toggleStyle(.switch)
+                        .tint(Color.appleMusicRed)
+
+                        Divider().opacity(0.4)
+
                         Toggle(isOn: $preferences.animatedCanvasEnabled) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Animated Canvas & Motion Artwork")
                                     .font(.system(size: 14, weight: .semibold))
                                 Text("Looping motion album and artist artwork in Now Playing & Artist pages")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .toggleStyle(.switch)
+                        .tint(Color.appleMusicRed)
+
+                        Divider().opacity(0.4)
+
+                        Toggle(isOn: $preferences.lyricsWordByWord) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Word-by-Word Karaoke")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text("Highlight each word progressively as the line is sung")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -247,6 +276,34 @@ struct SettingsView: View {
                                 Text("Auto-Scroll Synced Lyrics")
                                     .font(.system(size: 14, weight: .semibold))
                                 Text("Keep the active lyric line centered during playback")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .toggleStyle(.switch)
+                        .tint(Color.appleMusicRed)
+
+                        Divider().opacity(0.4)
+
+                        Toggle(isOn: $preferences.lyricsWordByWord) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Word-by-Word Karaoke")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text("Highlight each word progressively as the line is sung")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .toggleStyle(.switch)
+                        .tint(Color.appleMusicRed)
+
+                        Divider().opacity(0.4)
+
+                        Toggle(isOn: $preferences.lyricsWordByWord) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Word-by-Word Karaoke")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text("Highlight each word progressively as the line is sung")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -459,29 +516,135 @@ struct SettingsView: View {
                     }
                 }
 
-                // 6. About Sur Music
+                // 6. About Sur Music, Developer & Updates
                 SettingsCard(title: "About Sur Music", icon: "sparkles") {
-                    HStack(spacing: 14) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Color.appleMusicRed.gradient)
-                                .frame(width: 48, height: 48)
-                            Image(systemName: "music.note")
-                                .font(.system(size: 22, weight: .bold))
-                                .foregroundStyle(.white)
+                    VStack(alignment: .leading, spacing: 18) {
+                        HStack(spacing: 14) {
+                            SurMusicLogoMark(size: 52)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Sur Music for macOS")
+                                    .font(.system(size: 16, weight: .bold))
+                                Text("Version \(updater.currentVersion) · Open Source SwiftUI & Liquid Glass")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+
+                            Link(destination: AppUpdaterService.officialWebsiteURL) {
+                                Label("Official Website", systemImage: "safari.fill")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                    .padding(.horizontal, 13)
+                                    .padding(.vertical, 7)
+                                    .liquidGlass(in: Capsule(), interactive: true)
+                            }
+
+                            updateActionButton
                         }
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Sur Music for macOS")
-                                .font(.system(size: 15, weight: .bold))
-                            Text("Version 1.0 · Native SwiftUI & Liquid Glass Audio Player")
-                                .font(.caption)
+
+                        updateStatusBanner
+
+                        Divider().opacity(0.4)
+
+                        VStack(alignment: .leading, spacing: 14) {
+                            Text("Developer")
+                                .font(.caption.weight(.bold))
                                 .foregroundStyle(.secondary)
+                                .textCase(.uppercase)
+
+                            HStack(spacing: 14) {
+                                AsyncImage(url: URL(string: "https://github.com/Anishddc.png")) { phase in
+                                    switch phase {
+                                    case .success(let image):
+                                        image
+                                            .resizable()
+                                            .scaledToFill()
+                                    default:
+                                        ZStack {
+                                            Circle().fill(Color.appleMusicRed.gradient)
+                                            Text("AD")
+                                                .font(.system(size: 16, weight: .bold, design: .rounded))
+                                                .foregroundStyle(.white)
+                                        }
+                                    }
+                                }
+                                .frame(width: 54, height: 54)
+                                .clipShape(Circle())
+                                .overlay(Circle().stroke(.white.opacity(0.28), lineWidth: 1))
+                                .shadow(color: Color.appleMusicRed.opacity(0.28), radius: 8, y: 3)
+
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Aneesh Dallakoti")
+                                        .font(.system(size: 15.5, weight: .bold))
+                                    Text("Developer from Nepal · Modifying code, crafting native apps & solving everyday problems")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer()
+                            }
+
+                            HStack(spacing: 8) {
+                                if let siteURL = URL(string: "https://anishdallakoti.com.np") {
+                                    Link(destination: siteURL) {
+                                        Label("anishdallakoti.com.np", systemImage: "globe")
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 6)
+                                            .background(Color.appleMusicRed.gradient, in: Capsule())
+                                    }
+                                }
+
+                                if let ghProfileURL = URL(string: "https://github.com/Anishddc") {
+                                    Link(destination: ghProfileURL) {
+                                        Label("GitHub @Anishddc", systemImage: "person.crop.square")
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .foregroundStyle(.primary)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 6)
+                                            .liquidGlass(in: Capsule(), interactive: true)
+                                    }
+                                }
+
+                                Link(destination: AppUpdaterService.githubRepoURL) {
+                                    Label("Sur Music Repo", systemImage: "chevron.left.forwardslash.chevron.right")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundStyle(.primary)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 6)
+                                        .liquidGlass(in: Capsule(), interactive: true)
+                                }
+
+                                if let igURL = URL(string: "https://instagram.com/iam_aneesh.d") {
+                                    Link(destination: igURL) {
+                                        Label("@iam_aneesh.d", systemImage: "camera.aperture")
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .foregroundStyle(.primary)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 6)
+                                            .liquidGlass(in: Capsule(), interactive: true)
+                                    }
+                                }
+
+                                if let mailURL = URL(string: "mailto:hello@anishdallakoti.com.np") {
+                                    Link(destination: mailURL) {
+                                        Label("Email", systemImage: "envelope.fill")
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .foregroundStyle(.primary)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 6)
+                                            .liquidGlass(in: Capsule(), interactive: true)
+                                    }
+                                }
+                            }
                         }
-                        Spacer()
                     }
                 }
             }
-            .padding(28)
+            .padding(.horizontal, 28)
+            .padding(.top, 28)
+            .padding(.bottom, 108)
         }
         .onAppear {
             storageSummary = library.downloadedStorageSummary()
@@ -541,6 +704,76 @@ struct SettingsView: View {
                     showBanner("Restore failed: \(error.localizedDescription)")
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var updateActionButton: some View {
+        switch updater.state {
+        case .checking, .downloading:
+            HStack(spacing: 8) {
+                MusicWaveformBars(barCount: 3, width: 2.5, maxHeight: 12)
+                Text(updater.state == .downloading ? "Downloading..." : "Checking...")
+                    .font(.system(size: 12, weight: .semibold))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .liquidGlass(in: Capsule())
+
+        case .updateAvailable(let latest, let releaseURL, let dmgURL):
+            Button {
+                Task { await updater.downloadUpdate(dmgURL: dmgURL, fallbackURL: releaseURL) }
+            } label: {
+                Label("Update to \(latest)", systemImage: "arrow.down.circle.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(Color.appleMusicRed.gradient, in: Capsule())
+            }
+            .buttonStyle(.plain)
+
+        default:
+            Button {
+                Task { await updater.checkForUpdates() }
+            } label: {
+                Label("Check for Updates", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(Color.appleMusicRed.gradient, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    @ViewBuilder
+    private var updateStatusBanner: some View {
+        switch updater.state {
+        case .upToDate(let current):
+            Label("Sur Music is up to date (\(current)).", systemImage: "checkmark.circle.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.green)
+        case .updateAvailable(let latest, let releaseURL, _):
+            HStack {
+                Label("New version \(latest) is available on GitHub.", systemImage: "sparkles")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.appleMusicRed)
+                Spacer()
+                Link("Release Notes", destination: releaseURL)
+                    .font(.caption.weight(.semibold))
+            }
+        case .downloaded(let fileURL):
+            Label("Downloaded update to \(fileURL.lastPathComponent). Drag Sur Music.app to Applications.", systemImage: "checkmark.circle.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.green)
+        case .error(let msg):
+            Label(msg, systemImage: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(.red)
+        default:
+            EmptyView()
         }
     }
 

@@ -16,6 +16,8 @@ final class SyncedVideoController {
 
     private var loadedTrackKey: String?
     private var loadTask: Task<Void, Never>?
+    private var isInitialSeekPending: Bool = false
+    private var lastAutoSeekDate: Date = .distantPast
 
     func loadIfNeeded(for track: Track?, currentTime: TimeInterval, isPlaying: Bool, rate: Float) {
         guard let track, let videoId = track.videoId else {
@@ -87,10 +89,32 @@ final class SyncedVideoController {
         }
 
         let videoTime = CMTimeGetSeconds(videoPlayer.currentTime())
-        if forceSeek || !videoTime.isFinite || abs(videoTime - targetTime) > 0.65 {
+        if forceSeek {
+            lastAutoSeekDate = Date()
             let target = CMTime(seconds: max(0, targetTime), preferredTimescale: 600)
-            videoPlayer.seek(to: target, toleranceBefore: .init(seconds: 0.2, preferredTimescale: 600), toleranceAfter: .init(seconds: 0.2, preferredTimescale: 600))
+            videoPlayer.seek(
+                to: target,
+                toleranceBefore: .init(seconds: 0.2, preferredTimescale: 600),
+                toleranceAfter: .init(seconds: 0.2, preferredTimescale: 600)
+            )
+            return
         }
+
+        // Avoid seek thrashing while initial seek or buffering is in progress
+        guard !isInitialSeekPending,
+              videoPlayer.timeControlStatus != .waitingToPlayAtSpecifiedRate,
+              Date().timeIntervalSince(lastAutoSeekDate) > 1.8,
+              !videoTime.isFinite || abs(videoTime - targetTime) > 1.1 else {
+            return
+        }
+
+        lastAutoSeekDate = Date()
+        let target = CMTime(seconds: max(0, targetTime), preferredTimescale: 600)
+        videoPlayer.seek(
+            to: target,
+            toleranceBefore: .init(seconds: 0.25, preferredTimescale: 600),
+            toleranceAfter: .init(seconds: 0.25, preferredTimescale: 600)
+        )
     }
 
     func stopAndClear() {
@@ -115,7 +139,7 @@ final class SyncedVideoController {
             options: ["AVURLAssetHTTPHeaderFieldsKey": option.headers]
         )
         let item = AVPlayerItem(asset: asset)
-        item.preferredForwardBufferDuration = 3.0
+        item.preferredForwardBufferDuration = 6.0
 
         let player = videoPlayer ?? AVPlayer()
         player.isMuted = true
@@ -123,11 +147,18 @@ final class SyncedVideoController {
         player.replaceCurrentItem(with: item)
         videoPlayer = player
 
+        isInitialSeekPending = true
+        lastAutoSeekDate = Date()
         let targetTime = time + (bundle?.introOffsetSeconds ?? 0)
         let target = CMTime(seconds: max(0, targetTime), preferredTimescale: 600)
-        player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+        player.seek(
+            to: target,
+            toleranceBefore: .init(seconds: 0.25, preferredTimescale: 600),
+            toleranceAfter: .init(seconds: 0.25, preferredTimescale: 600)
+        ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                self.isInitialSeekPending = false
                 self.isLoading = false
                 if isPlaying {
                     player.playImmediately(atRate: rate)

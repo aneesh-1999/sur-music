@@ -107,6 +107,9 @@ final class AppPreferences {
         static let userDisplayName = "surmusic.userDisplayName"
         static let accentTheme = "surmusic.accentTheme"
         static let surfaceStyle = "surmusic.surfaceStyle"
+        static let lyricsWordByWord = "surmusic.lyricsWordByWord"
+        static let lastPlaybackTrackKey = "surmusic.lastPlaybackTrackKey"
+        static let lastPlaybackTime = "surmusic.lastPlaybackTime"
     }
 
     var lyricsAutoScroll: Bool {
@@ -169,6 +172,35 @@ final class AppPreferences {
         didSet {
             UserDefaults.standard.set(surfaceStyle.rawValue, forKey: Keys.surfaceStyle)
         }
+    }
+
+    var lyricsWordByWord: Bool {
+        didSet {
+            UserDefaults.standard.set(lyricsWordByWord, forKey: Keys.lyricsWordByWord)
+        }
+    }
+
+    var lastPlaybackTrackKey: String
+    var lastPlaybackTime: TimeInterval
+
+    func playbackKey(for track: Track) -> String {
+        track.videoId ?? track.url.absoluteString
+    }
+
+    func savePlaybackPosition(track: Track?, time: TimeInterval) {
+        guard let track else { return }
+        let key = playbackKey(for: track)
+        let clamped = max(0, time)
+        lastPlaybackTrackKey = key
+        lastPlaybackTime = clamped
+        UserDefaults.standard.set(key, forKey: Keys.lastPlaybackTrackKey)
+        UserDefaults.standard.set(clamped, forKey: Keys.lastPlaybackTime)
+    }
+
+    func savedPlaybackTime(for track: Track) -> TimeInterval {
+        let key = playbackKey(for: track)
+        guard lastPlaybackTrackKey == key else { return 0 }
+        return max(0, lastPlaybackTime)
     }
 
     func lyricsOffsetMs(for track: Track) -> Double {
@@ -244,5 +276,14 @@ final class AppPreferences {
         } else {
             self.surfaceStyle = .system
         }
+
+        if UserDefaults.standard.object(forKey: Keys.lyricsWordByWord) != nil {
+            self.lyricsWordByWord = UserDefaults.standard.bool(forKey: Keys.lyricsWordByWord)
+        } else {
+            self.lyricsWordByWord = true
+        }
+
+        self.lastPlaybackTrackKey = UserDefaults.standard.string(forKey: Keys.lastPlaybackTrackKey) ?? ""
+        self.lastPlaybackTime = UserDefaults.standard.double(forKey: Keys.lastPlaybackTime)
     }
 }

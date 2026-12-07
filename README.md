@@ -82,7 +82,8 @@ Because Sur Music is independently signed without a paid Apple Developer ID, mac
 |---|---|
 | **Playback & Audio** | Online streaming + local audio (`MP3`, `M4A`, `AAC`, `WAV`, `AIFF`, `FLAC`, `ALAC`, `CAF`), 10-band `AVAudioUnitEQ` + AutoEQ headphone presets, equal-power crossfade (`Off / 2s / 3s / 5s / 8s`), playback speed (`0.75x - 1.5x`), sleep timer, media keys, system volume sync, and last-track session resume |
 | **Liquid Glass & Themes** | 5 surface modes (**System**, **Dark**, **Plain Black**, **Midnight Glass**, **Light**), 5 live accent colors (**Electric Violet**, **Aurora Teal**, **Sunset Coral**, **Cobalt Blue**, **Crimson**), iOS 27 Liquid Glass sidebar icons, and shimmer skeleton loaders |
-| **Lyrics & Visuals** | LRCLIB time-synced lyrics with depth-of-field blur, click-to-seek, per-track timing offset (`+/- 250ms`), 1-4 line **Shareable Lyric Quote Card PNG** export, and animated Motion Canvas backgrounds |
+| **Lyrics & Visuals** | LRCLIB time-synced & 60fps word-by-word karaoke lyrics with depth-of-field blur, click-to-seek, per-track timing offset (`+/- 250ms`), 1-4 line **Shareable Lyric Quote Card PNG** export, optimized synced video playback, and animated Motion Canvas backgrounds |
+| **Playback & Continuity** | Exact timeline save & resume across app restarts, 10-band parametric EQ, crossfade, and built-in GitHub Releases app updater |
 | **Discovery & Stats** | `FEmusic_home` & `FEmusic_charts` feeds, Mood Filter Chips, **Jump Back In**, **Follow Artists** (shaping recommendations), Artist Radio, Public Playlist Importer (**Spotify**, **Apple Music**, **CSV/TXT/M3U**), and **Listening Statistics** |
 | **Library & Backup** | Offline `.m4a` downloads, first-install onboarding (*"What should we call you?"*), and lightweight `.surmusicbackup` export/restore (favorites, followed artists, playlists, stats & settings without audio blobs, with 1-tap re-download) |
 
@@ -105,6 +106,7 @@ AppleMusicClone/
     │   └── MusicModels.swift    # Track, Album, Artist, Playlist, SidebarItem, RepeatMode
     ├── Services/
     │   ├── AppPreferences.swift         # Persisted settings, AccentTheme, AppSurfaceStyle, offsets
+    │   ├── AppUpdaterService.swift      # Built-in GitHub Releases version checker & DMG updater
     │   ├── AudioPlayerEngine.swift      # AVPlayer/AVAudioPlayer playback, crossfade, media keys
     │   ├── CanvasService.swift          # Motion artwork fetcher
     │   ├── EqualizerEngine.swift        # 10-band AVAudioUnitEQ + AutoEQ presets
@@ -129,8 +131,8 @@ AppleMusicClone/
         ├── OnboardingView.swift         # First-install welcome & Downloaded 1-tap re-download view
         ├── OnlineMusicViews.swift       # Home, Search, Radio, Artist Detail
         ├── PlaylistImporterView.swift   # Public playlist importer window
-        ├── SettingsView.swift           # Appearance, Playback, EQ, Lyrics, Backup & Storage
-        ├── SurMusicLoaderView.swift     # SurMusicLogoMark, MusicWaveformBars & Skeleton Loaders
+        ├── SettingsView.swift           # Appearance, Playback, EQ, Lyrics, Updater, About & Developer
+        ├── SurMusicLoaderView.swift     # Logo-free orbital Liquid Glass loader & skeleton views
         └── SyncedVideoPlayerView.swift  # Muted AVPlayerLayer synced video view
 ```
 

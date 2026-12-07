@@ -1,9 +1,24 @@
 import Foundation
 
+struct LyricWord: Identifiable, Hashable, Sendable {
+    let id: Int
+    let time: TimeInterval
+    let endTime: TimeInterval
+    let text: String
+}
+
 struct LyricLine: Identifiable, Hashable, Sendable {
     let id: Int
     let time: TimeInterval?
     let text: String
+    let words: [LyricWord]
+
+    init(id: Int, time: TimeInterval?, text: String, words: [LyricWord] = []) {
+        self.id = id
+        self.time = time
+        self.text = text
+        self.words = words
+    }
 }
 
 struct LyricsResult: Sendable {
@@ -162,13 +177,88 @@ actor LyricsService {
                 let denom = pow(10.0, Double(fracStr.count))
                 frac = (Double(fracStr) ?? 0) / denom
             }
-            let text = nsLine.substring(with: match.range(at: 4)).trimmingCharacters(in: .whitespacesAndNewlines)
-            if text.isEmpty { continue }
+            let rawText = nsLine.substring(with: match.range(at: 4)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if rawText.isEmpty { continue }
 
-            parsed.append(LyricLine(id: index, time: mins * 60 + secs + frac, text: text))
+            let lineTime = mins * 60 + secs + frac
+            let (cleanText, explicitWords) = parseEnhancedWordTags(in: rawText, lineStart: lineTime)
+            if cleanText.isEmpty { continue }
+
+            parsed.append(LyricLine(id: index, time: lineTime, text: cleanText, words: explicitWords))
         }
 
-        return parsed
+        parsed.sort { ($0.time ?? 0) < ($1.time ?? 0) }
+
+        // Interpolate word-by-word timings for standard LRCLIB line-synced lyrics
+        return parsed.enumerated().map { idx, line in
+            guard line.words.isEmpty, let start = line.time else {
+                return line
+            }
+            let nextStart = (idx + 1 < parsed.count) ? parsed[idx + 1].time : nil
+            let lineDuration = max(0.8, min(8.0, (nextStart.map { $0 - start } ?? 4.0)))
+            let words = buildInterpolatedWords(text: line.text, start: start, duration: lineDuration)
+            return LyricLine(id: line.id, time: line.time, text: line.text, words: words)
+        }
+    }
+
+    private func parseEnhancedWordTags(in raw: String, lineStart: TimeInterval) -> (String, [LyricWord]) {
+        let tagPattern = #"<(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?>"#
+        guard raw.contains("<"),
+              let regex = try? NSRegularExpression(pattern: tagPattern) else {
+            return (raw, [])
+        }
+        let ns = raw as NSString
+        let matches = regex.matches(in: raw, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else { return (raw, []) }
+
+        var rawWords: [(time: TimeInterval, text: String)] = []
+        for i in 0..<matches.count {
+            let m = matches[i]
+            let mins = Double(ns.substring(with: m.range(at: 1))) ?? 0
+            let secs = Double(ns.substring(with: m.range(at: 2))) ?? 0
+            var frac: Double = 0
+            if m.range(at: 3).location != NSNotFound {
+                let f = ns.substring(with: m.range(at: 3))
+                frac = (Double(f) ?? 0) / pow(10.0, Double(f.count))
+            }
+            let t = mins * 60 + secs + frac
+            let textStart = m.range.location + m.range.length
+            let textEnd = (i + 1 < matches.count) ? matches[i + 1].range.location : ns.length
+            let piece = ns.substring(with: NSRange(location: textStart, length: max(0, textEnd - textStart)))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !piece.isEmpty {
+                rawWords.append((t, piece))
+            }
+        }
+        guard !rawWords.isEmpty else {
+            let stripped = regex.stringByReplacingMatches(in: raw, range: NSRange(location: 0, length: ns.length), withTemplate: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return (stripped, [])
+        }
+
+        let words: [LyricWord] = rawWords.enumerated().map { idx, item in
+            let nextT = (idx + 1 < rawWords.count) ? rawWords[idx + 1].time : (item.time + 0.45)
+            return LyricWord(id: idx, time: max(lineStart, item.time), endTime: max(item.time + 0.12, nextT), text: item.text)
+        }
+        let joined = words.map(\.text).joined(separator: " ")
+        return (joined, words)
+    }
+
+    private func buildInterpolatedWords(text: String, start: TimeInterval, duration: TimeInterval) -> [LyricWord] {
+        let tokens = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !tokens.isEmpty else { return [] }
+        // Leave a tiny natural breathing gap at the end of a line
+        let activeSpan = max(0.5, duration * 0.90)
+        let weights = tokens.map { Double(max(1, $0.count)) }
+        let totalWeight = max(1.0, weights.reduce(0, +))
+
+        var cursor = start
+        return tokens.enumerated().map { idx, token in
+            let slice = activeSpan * (weights[idx] / totalWeight)
+            let word = LyricWord(id: idx, time: cursor, endTime: cursor + slice, text: token)
+            cursor += slice
+            return word
+        }
     }
 
     private func primaryArtist(_ artist: String) -> String {

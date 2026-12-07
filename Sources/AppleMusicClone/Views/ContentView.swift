@@ -193,46 +193,11 @@ struct ContentView: View {
 
     private var modernSidebar: some View {
         VStack(spacing: 0) {
-            // Brand Header + Add Menu
+            // Brand Header
             HStack(spacing: 8) {
                 SurMusicBrandLockup(iconSize: 30, fontSize: 16.5)
 
                 Spacer(minLength: 4)
-
-                Menu {
-                    Button {
-                        library.promptAndImportFolder()
-                    } label: {
-                        Label("Add Music Folder...", systemImage: "folder.badge.plus")
-                    }
-                    Button {
-                        library.promptAndImportFiles()
-                    } label: {
-                        Label("Add Audio Files...", systemImage: "doc.badge.plus")
-                    }
-                    Divider()
-                    Button {
-                        newPlaylistName = ""
-                        isCreatingPlaylist = true
-                    } label: {
-                        Label("New Playlist...", systemImage: "music.note.list")
-                    }
-                    Button {
-                        PlaylistImporterWindowController.shared.show(library: library) { created in
-                            selectTab(.playlist(created.id))
-                        }
-                    } label: {
-                        Label("Import Playlist (Spotify / Apple Music / CSV)...", systemImage: "tray.and.arrow.down")
-                    }
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 12, weight: .bold))
-                        .frame(width: 26, height: 26)
-                        .liquidGlass(in: Circle(), interactive: true)
-                }
-                .menuStyle(.borderlessButton)
-                .frame(width: 28, height: 28)
-                .help("Add Music or Playlist")
 
                 Button {
                     withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {

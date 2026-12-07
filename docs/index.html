@@ -862,6 +862,7 @@
       background: rgba(255, 255, 255, 0.045);
       border: 1px solid rgba(255, 255, 255, 0.10);
     }
+
     .showcase-guide .guide-dot {
       width: 6px;
       height: 6px;
@@ -870,10 +871,19 @@
       box-shadow: 0 0 8px var(--accent);
       flex-shrink: 0;
     }
-    .guide-mobile { display: none; }
+
+    .guide-mobile {
+      display: none;
+    }
+
     @media (max-width: 960px) {
-      .guide-desktop { display: none; }
-      .guide-mobile { display: inline; }
+      .guide-desktop {
+        display: none;
+      }
+
+      .guide-mobile {
+        display: inline;
+      }
     }
 
     /* Fullscreen Screenshot Lightbox */
@@ -1395,8 +1405,10 @@
 
         <div class="showcase-guide">
           <span class="guide-dot"></span>
-          <span class="guide-desktop">Scroll down or click any card to switch screens &middot; Click MacBook for full screen</span>
-          <span class="guide-mobile">Swipe cards left or right to switch screens &middot; Tap MacBook for full screen</span>
+          <span class="guide-desktop">Scroll down or click any card to switch screens &middot; Click MacBook for full
+            screen</span>
+          <span class="guide-mobile">Swipe cards left or right to switch screens &middot; Tap MacBook for full
+            screen</span>
         </div>
 
         <div class="scroll-showcase">
@@ -1621,50 +1633,50 @@
       <div class="release-card glass">
         <div class="release-header">
           <div>
-            <span class="release-tag">v1.0.0 &middot; Initial Public Release</span>
+            <span class="release-tag">v1.1.0 &middot; Latest Release</span>
             <h3 style="font-size:20px;margin-top:8px;">Sur Music for macOS (Apple Silicon &amp; Intel)</h3>
           </div>
           <a class="btn btn-primary"
             href="https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.dmg">Get Sur Music
-            v1.0.0</a>
+            v1.1.0</a>
         </div>
 
         <div class="release-grid">
           <div class="release-group">
-            <h4>Audio &amp; Playback</h4>
+            <h4>What's New in v1.1.0</h4>
             <ul>
-              <li>10-Band Parametric Equalizer (AVAudioUnitEQ) with genre &amp; headphone AutoEQ presets</li>
-              <li>Equal-power cos/sin crossfade (Off / 2s / 3s / 5s / 8s) with pre-buffered queue transitions</li>
-              <li>Last-played track session restore in the bottom Now Playing bar</li>
-              <li>Playback speed (0.75x - 1.5x), sleep timer, macOS media keys &amp; system volume sync</li>
+              <li>Word-by-word karaoke lyrics from LRCLIB with smooth 60fps progress highlighting</li>
+              <li>Optimized Now Playing Video playback with smart seek-thrashing &amp; buffering protection</li>
+              <li>Exact playback timeline save &amp; resume across app restarts</li>
+              <li>Built-in GitHub Releases App Updater in Settings &amp; redesigned About / Developer card</li>
             </ul>
           </div>
 
           <div class="release-group">
-            <h4>Liquid Glass &amp; Appearance</h4>
+            <h4>Liquid Glass &amp; Interface</h4>
             <ul>
-              <li>5 Surface Themes: System, Dark, Plain Black (#000000 OLED), Midnight Glass &amp; Light</li>
-              <li>5 Live Accent Colors: Electric Violet, Aurora Teal, Sunset Coral, Cobalt Blue &amp; Crimson</li>
-              <li>iOS 27-inspired Liquid Glass sidebar icons, skeleton loaders &amp; brand waveform loader</li>
+              <li>Logo-free orbital Liquid Glass sonic ring &amp; equalizer loader with shimmer skeletons</li>
+              <li>5 Surface Themes (System, Dark, Plain Black OLED, Midnight Glass &amp; Light) &amp; 5 Accent Colors</li>
+              <li>Cleaner Liquid Glass sidebar with clutter-free navigation &amp; polished Settings</li>
               <li>Animated Motion Canvas clips and smooth blurred artwork backdrops</li>
             </ul>
           </div>
 
           <div class="release-group">
-            <h4>Lyrics, Artists &amp; Discovery</h4>
+            <h4>Audio, EQ &amp; Lyrics</h4>
             <ul>
-              <li>LRCLIB time-synced lyrics with per-track +/- 250ms timing offset &amp; click-to-seek</li>
-              <li>Standalone Share Lyric Card window with 3x PNG export &amp; clipboard copy</li>
-              <li>Follow Artists &amp; full UC... channel song catalog on Artist pages</li>
-              <li>Public Playlist Importer (Spotify URLs, Apple Music URLs, CSV / TXT / M3U)</li>
+              <li>10-Band Parametric Equalizer (AVAudioUnitEQ) with genre &amp; headphone AutoEQ presets</li>
+              <li>Equal-power cos/sin crossfade (Off / 2s / 3s / 5s / 8s) with pre-buffered queue transitions</li>
+              <li>Per-track +/- 250ms lyric timing offset, click-to-seek &amp; 3x PNG Share Lyric Card export</li>
+              <li>Playback speed (0.75x - 1.5x), sleep timer, macOS media keys &amp; system volume sync</li>
             </ul>
           </div>
 
           <div class="release-group">
-            <h4>Stats, Onboarding &amp; Backup</h4>
+            <h4>Discovery, Stats &amp; Backup</h4>
             <ul>
+              <li>Follow Artists, Artist Radio, Mood Filter Chips &amp; Public Playlist Importer (Spotify, Apple Music, CSV/M3U)</li>
               <li>Listening Statistics dashboard with Top Artists, Top Tracks, Top Albums &amp; listening time</li>
-              <li>First-install welcome screen ("What should we call you?") with personalized Home greeting</li>
               <li>Lightweight .surmusicbackup export/restore (no audio blobs) with 1-tap re-download</li>
               <li>Drag-to-install Sur-Music-macOS.dmg package</li>
             </ul>
@@ -1690,7 +1702,9 @@
               <span style="font-size:15px;color:var(--muted);font-weight:500;">/ forever</span>
             </div>
           </div>
-          <a class="btn btn-primary" href="https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.dmg">Get Sur Music Free</a>
+          <a class="btn btn-primary"
+            href="https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.dmg">Get Sur Music
+            Free</a>
         </div>
 
         <div class="release-grid">
