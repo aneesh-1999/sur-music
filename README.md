@@ -9,6 +9,9 @@
 </p>
 
 <p align="center">
+  <a href="https://aneesh-1999.github.io/sur-music/">
+    <img src="https://img.shields.io/badge/Website-Live%20Showcase-1C1E26?style=for-the-badge" alt="Live Website" />
+  </a>
   <a href="https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.dmg">
     <img src="https://img.shields.io/badge/Download-macOS%20DMG-7C5CFF?style=for-the-badge&logo=apple&logoColor=white" alt="Download macOS DMG" />
   </a>
