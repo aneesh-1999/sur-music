@@ -6,8 +6,9 @@
 *.xcworkspace
 DerivedData/
 
-# Built app bundle (rebuilt via ./build_app.sh)
+# Built app bundle & installers (rebuilt via ./build_app.sh & ./build_dmg.sh)
 Sur Music.app/
+*.dmg
 
 # Logs & temporary files
 *.log

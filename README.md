@@ -9,18 +9,20 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.zip"><strong>Download Sur Music v1.0.0 (macOS)</strong></a>
+  <a href="https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.dmg"><strong>Download Sur Music v1.0.0 (.dmg Drag-to-Install)</strong></a>
+  &nbsp;&middot;&nbsp;
+  <a href="https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.zip">ZIP</a>
   &nbsp;&middot;&nbsp;
   <a href="https://github.com/aneesh-1999/sur-music/releases">All Releases</a>
 </p>
 
 ---
 
-## Install (Pre-Built macOS App)
+## Install (macOS Drag-to-Install)
 
-1. Download **[Sur-Music-macOS.zip](https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.zip)** from the latest release.
-2. Unzip `Sur-Music-macOS.zip` and drag **`Sur Music.app`** into your **Applications** folder.
-3. Open **Sur Music** (if macOS Gatekeeper asks on first launch, right-click `Sur Music.app` and choose **Open**).
+1. Download **[Sur-Music-macOS.dmg](https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.dmg)** from the latest release.
+2. Double-click `Sur-Music-macOS.dmg` and drag **`Sur Music.app`** onto the **Applications** folder icon.
+3. Open **Sur Music** from Applications (if macOS Gatekeeper asks on first launch, right-click `Sur Music.app` and choose **Open**).
 
 ---
 
@@ -117,6 +119,10 @@ swift build -c release
 
 # Package & codesign Sur Music.app
 ./build_app.sh
+
+# Create drag-to-install macOS DMG
+./build_dmg.sh
+
 cp -R "Sur Music.app" "/Applications/Sur Music.app"
 open "/Applications/Sur Music.app"
 ```
