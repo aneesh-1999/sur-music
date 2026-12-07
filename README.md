@@ -26,6 +26,25 @@
 
 ---
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><strong>Home</strong><br/><img src="App%20Screen/Home.png" alt="Home" width="420"/></td>
+    <td align="center"><strong>Now Playing</strong><br/><img src="App%20Screen/Now%20Playing.png" alt="Now Playing" width="420"/></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Synced Lyrics</strong><br/><img src="App%20Screen/Lyrics.png" alt="Synced Lyrics" width="420"/></td>
+    <td align="center"><strong>Synced Music Video</strong><br/><img src="App%20Screen/Video%20Player.png" alt="Synced Music Video" width="420"/></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>10-Band Parametric EQ</strong><br/><img src="App%20Screen/Equalizer.png" alt="Equalizer" width="420"/></td>
+    <td align="center"><strong>Listening Statistics</strong><br/><img src="App%20Screen/Stats.png" alt="Listening Statistics" width="420"/></td>
+  </tr>
+</table>
+
+---
+
 ## Key Features
 
 ### Playback & Audio Engine
