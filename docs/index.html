@@ -171,23 +171,27 @@
       box-shadow: 0 18px 44px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.16);
     }
 
-    /* Navbar */
-    header {
+    /* Navbar (Leftovers-inspired clean sticky bar) */
+    header.bar {
       position: sticky;
-      top: 16px;
+      top: 0;
       z-index: 50;
-      padding: 0 24px;
-      margin-top: 16px;
+      background: rgba(5, 6, 11, 0.72);
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      transition: background 0.3s ease;
+    }
+    body.plain-black header.bar {
+      background: rgba(0, 0, 0, 0.82);
     }
     .nav {
-      max-width: 1160px;
+      max-width: 1280px;
       margin: 0 auto;
-      padding: 10px 18px;
-      border-radius: 999px;
+      padding: 12px 24px;
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 16px;
+      gap: 18px;
     }
     .brand {
       display: flex;
@@ -196,20 +200,21 @@
       text-decoration: none;
       color: var(--text);
       font-weight: 700;
-      font-size: 17px;
+      font-size: 16.5px;
       letter-spacing: -0.02em;
+      margin-right: auto;
     }
     .brand img {
-      width: 30px; height: 30px;
+      width: 28px; height: 28px;
       border-radius: 8px;
-      box-shadow: 0 4px 14px var(--accent-glow);
+      box-shadow: 0 4px 12px var(--accent-glow);
     }
     .brand span.accent-word { color: var(--accent); transition: color 0.3s ease; }
 
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 24px;
+      gap: 22px;
     }
     .nav-links a {
       color: var(--muted);
@@ -224,6 +229,29 @@
       display: flex;
       align-items: center;
       gap: 10px;
+    }
+    .round-icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--glass);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.2s, border-color 0.2s;
+    }
+    .round-icon-btn:hover {
+      background: var(--glass-hover);
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+    .round-icon-btn svg {
+      width: 16px;
+      height: 16px;
+      fill: currentColor;
     }
 
     .btn {
@@ -562,7 +590,8 @@
     .story-steps {
       display: flex;
       flex-direction: column;
-      gap: 18px;
+      gap: 32px;
+      padding: 36px 0 90px;
     }
     .story-step {
       padding: 20px 22px;
@@ -896,25 +925,25 @@
     <span class="music-note note-4">&#9833;</span>
   </div>
 
-  <header>
-    <nav class="nav glass">
+  <header class="bar" id="bar">
+    <nav class="nav" aria-label="Primary">
       <a class="brand" href="#">
         <img src="assets/logo.png" alt="Sur Music" />
         <span>Sur <span class="accent-word">Music</span></span>
       </a>
 
       <div class="nav-links">
-        <a href="#preview">Preview</a>
+        <a href="#preview">Tour</a>
         <a href="#features">Features</a>
-        <a href="#release-notes">Release Notes</a>
+        <a href="#release-notes">What&rsquo;s New</a>
         <a href="#install">Install</a>
-        <a href="#developer">Developer</a>
-        <a href="#support">Feedback</a>
       </div>
 
       <div class="nav-actions">
-        <a class="btn btn-glass" href="https://github.com/aneesh-1999/sur-music" target="_blank" rel="noopener">GitHub</a>
-        <a class="btn btn-primary" href="https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.dmg">Get Sur Music</a>
+        <button class="round-icon-btn" id="navSurfaceToggle" type="button" title="Toggle Plain Black" aria-label="Toggle Plain Black">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/></svg>
+        </button>
+        <a class="btn btn-primary" style="padding:8px 16px;font-size:13px;" href="https://github.com/aneesh-1999/sur-music/releases/latest/download/Sur-Music-macOS.dmg">Get Sur Music</a>
       </div>
     </nav>
   </header>
@@ -961,39 +990,39 @@
         <div class="scroll-showcase">
           <div class="story-steps">
             <div class="story-step active" data-index="0" data-src="assets/home.png">
-              <div class="story-step-tag">01 &middot; Personalized Discovery</div>
-              <h3>Smart Home &amp; Mood Mixes</h3>
-              <p>Mood filter chips, Jump Back In, Followed Artists, and a Liquid Glass Listening Stats strip tailored to your taste.</p>
+              <div class="story-step-tag">01 &middot; Home</div>
+              <h3>Smart Discovery</h3>
+              <p>Mood chips, Jump Back In &amp; followed artists.</p>
             </div>
 
             <div class="story-step" data-index="1" data-src="assets/now-playing.png">
-              <div class="story-step-tag">02 &middot; Immersive Player</div>
-              <h3>Liquid Glass Now Playing</h3>
-              <p>Dynamic blurred artwork, animated Motion Canvas loops, icon-only mode switcher, and smooth equal-power crossfade.</p>
+              <div class="story-step-tag">02 &middot; Player</div>
+              <h3>Liquid Glass Player</h3>
+              <p>Motion Canvas art &amp; smooth crossfade.</p>
             </div>
 
             <div class="story-step" data-index="2" data-src="assets/lyrics.png">
-              <div class="story-step-tag">03 &middot; Time-Synced Lyrics</div>
-              <h3>Depth-of-Field Lyrics &amp; Quote Cards</h3>
-              <p>Click any lyric line to seek, fine-tune timing (+/- 250ms), and export 3x PNG quote cards with one click.</p>
+              <div class="story-step-tag">03 &middot; Lyrics</div>
+              <h3>Time-Synced Lyrics</h3>
+              <p>Click-to-seek, sync offset &amp; quote cards.</p>
             </div>
 
             <div class="story-step" data-index="3" data-src="assets/video-player.png">
-              <div class="story-step-tag">04 &middot; Dual-Clock Video</div>
-              <h3>Synced Music Videos</h3>
-              <p>Watch official H.264 music videos up to 1080p synced cleanly to your audio stream with zero interruption.</p>
+              <div class="story-step-tag">04 &middot; Video</div>
+              <h3>Synced Music Video</h3>
+              <p>1080p video locked to your audio clock.</p>
             </div>
 
             <div class="story-step" data-index="4" data-src="assets/equalizer.png">
-              <div class="story-step-tag">05 &middot; Studio Audio DSP</div>
-              <h3>10-Band EQ &amp; AutoEQ Presets</h3>
-              <p>Shape every frequency from 32 Hz to 16 kHz or pick curated profiles for AirPods Pro, Sony XM5, and studio headphones.</p>
+              <div class="story-step-tag">05 &middot; Audio DSP</div>
+              <h3>10-Band Parametric EQ</h3>
+              <p>Genre presets &amp; headphone AutoEQ.</p>
             </div>
 
             <div class="story-step" data-index="5" data-src="assets/stats.png">
-              <div class="story-step-tag">06 &middot; Listening Insights</div>
-              <h3>Personal Charts &amp; Statistics</h3>
-              <p>Track your Top Artists, Top Tracks, Top Albums, and total listening hours across All Time, Recent, and Favorites.</p>
+              <div class="story-step-tag">06 &middot; Stats</div>
+              <h3>Listening Statistics</h3>
+              <p>Top artists, top tracks &amp; playtime.</p>
             </div>
           </div>
 
@@ -1384,13 +1413,50 @@
       step.addEventListener('click', () => activateShowcase(idx));
     });
 
-    // Scroll-driven showcase updates (vertical on desktop, horizontal swipe on mobile)
+    // Preload all showcase images so transitions never stutter
+    storySteps.forEach(s => {
+      const pre = new Image();
+      pre.src = s.dataset.src;
+    });
+
+    // Continuous desktop scroll tracking (closest step to 42% viewport height) + horizontal swipe observer on mobile
     const storyContainer = document.querySelector('.story-steps');
     let stepObserver = null;
+    let scrollRafPending = false;
 
-    function setupStepObserver() {
+    function updateDesktopShowcaseOnScroll() {
+      scrollRafPending = false;
+      if (window.innerWidth <= 960) return;
+
+      const previewRect = document.getElementById('preview').getBoundingClientRect();
+      if (previewRect.bottom < 100 || previewRect.top > window.innerHeight - 100) return;
+
+      const anchorY = window.innerHeight * 0.42;
+      let bestIdx = currentIndex;
+      let bestDist = Infinity;
+
+      storySteps.forEach((step, idx) => {
+        const rect = step.getBoundingClientRect();
+        const centerY = rect.top + rect.height * 0.5;
+        const dist = Math.abs(centerY - anchorY);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = idx;
+        }
+      });
+
+      activateShowcase(bestIdx);
+    }
+
+    window.addEventListener('scroll', () => {
+      if (window.innerWidth <= 960 || scrollRafPending) return;
+      scrollRafPending = true;
+      requestAnimationFrame(updateDesktopShowcaseOnScroll);
+    }, { passive: true });
+
+    function setupMobileObserver() {
       if (stepObserver) stepObserver.disconnect();
-      const isMobile = window.innerWidth <= 960;
+      if (window.innerWidth > 960) return;
       stepObserver = new IntersectionObserver((entries) => {
         let bestEntry = null;
         for (const entry of entries) {
@@ -1405,16 +1471,17 @@
           if (!Number.isNaN(idx)) activateShowcase(idx);
         }
       }, {
-        root: isMobile ? storyContainer : null,
-        rootMargin: isMobile ? '0px -15% 0px -15%' : '-30% 0px -35% 0px',
+        root: storyContainer,
+        rootMargin: '0px -15% 0px -15%',
         threshold: [0.3, 0.6, 0.85]
       });
       storySteps.forEach(step => stepObserver.observe(step));
     }
-    setupStepObserver();
+
+    setupMobileObserver();
     window.addEventListener('resize', () => {
       clearTimeout(window.__resizeTimer);
-      window.__resizeTimer = setTimeout(setupStepObserver, 200);
+      window.__resizeTimer = setTimeout(setupMobileObserver, 200);
     });
 
     // Smooth scroll-reveal animation for cards and sections
@@ -1485,12 +1552,15 @@
       });
     });
 
-    // Plain Black surface toggle
+    // Plain Black surface toggle (synced between navbar moon button & hero pill)
     const surfaceBtn = document.getElementById('surfaceToggle');
-    surfaceBtn.addEventListener('click', () => {
+    const navSurfaceBtn = document.getElementById('navSurfaceToggle');
+    function togglePlainBlack() {
       const isBlack = document.body.classList.toggle('plain-black');
-      surfaceBtn.textContent = isBlack ? 'Plain Black: On' : 'Plain Black: Off';
-    });
+      if (surfaceBtn) surfaceBtn.textContent = isBlack ? 'Plain Black: On' : 'Plain Black: Off';
+    }
+    if (surfaceBtn) surfaceBtn.addEventListener('click', togglePlainBlack);
+    if (navSurfaceBtn) navSurfaceBtn.addEventListener('click', togglePlainBlack);
 
     // Copy macOS quarantine command
     const copyCmdBtn = document.getElementById('copyCmdBtn');
