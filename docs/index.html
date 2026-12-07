@@ -4,10 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Sur Music — Native Liquid Glass Music Player for macOS &amp; iOS</title>
-  <meta name="description" content="Sur Music is a native SwiftUI &amp; Liquid Glass music player for macOS and iPhone featuring word-by-word karaoke lyrics, synced music videos, 10-band parametric EQ, and listening stats." />
+  <meta name="description" content="Sur Music is a native SwiftUI &amp; Liquid Glass music player for MacBook and iPhone featuring word-by-word karaoke lyrics, synced music videos, 10-band parametric EQ, and listening stats." />
   <meta name="theme-color" content="#0b0b0f" media="(prefers-color-scheme: dark)" />
   <meta name="theme-color" content="#f2f2f6" media="(prefers-color-scheme: light)" />
-  <link rel="icon" type="image/png" href="assets/logo.png" />
+  <link id="favicon" rel="icon" type="image/png" href="assets/logo.png" />
   <style>
     :root {
       --accent: #7c5cff;
@@ -22,7 +22,7 @@
       --line: rgba(255, 255, 255, 0.13);
       --shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
       --radius: 26px;
-      --max: 1120px;
+      --max: 1180px;
     }
 
     html[data-theme="light"] {
@@ -57,6 +57,7 @@
 
     a { color: inherit; text-decoration: none; }
     button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+    [hidden] { display: none !important; }
 
     /* Aurora ambient backdrop */
     .aurora {
@@ -78,7 +79,7 @@
     .aurora i:nth-child(2) { width: 460px; height: 460px; top: 38%; right: -160px; opacity: 0.22; }
     .aurora i:nth-child(3) { width: 520px; height: 520px; bottom: -200px; left: 22%; opacity: 0.18; }
 
-    /* Floating frosted pill top bar (Leftovers style) */
+    /* Floating frosted pill top bar */
     .bar {
       position: sticky;
       top: 14px;
@@ -189,13 +190,13 @@
       color: var(--muted);
       font-size: 17px;
       max-width: 58ch;
-      margin-bottom: 32px;
+      margin-bottom: 24px;
     }
 
     /* Hero */
     .hero {
       display: grid;
-      grid-template-columns: 1.12fr 0.88fr;
+      grid-template-columns: 1.08fr 0.92fr;
       gap: 48px;
       align-items: center;
       padding-top: 56px;
@@ -204,7 +205,7 @@
     .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
     .small-print { margin-top: 16px; font-size: 13px; color: var(--muted); }
 
-    /* Interactive Mini Player Hero Widget */
+    /* Interactive Animated Live Preview Hero Card */
     .hero-card {
       background: var(--bg-elev);
       border: 1px solid var(--line);
@@ -226,16 +227,33 @@
       object-fit: cover;
       box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
       background: var(--accent-soft);
+      transition: transform 0.35s ease;
+    }
+    .hero-art.playing {
+      animation: artPulse 2.4s ease-in-out infinite;
+    }
+    @keyframes artPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.045); }
     }
     .hero-meta { flex: 1; min-width: 0; }
     .hero-badge {
       display: inline-block;
-      font-size: 10.5px;
-      font-weight: 700;
-      letter-spacing: 0.08em;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.11em;
       text-transform: uppercase;
-      color: var(--accent);
+      background: linear-gradient(90deg, var(--accent), #22d3ee, #f472b6, var(--accent));
+      background-size: 240% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: shimmerText 4s linear infinite;
       margin-bottom: 3px;
+    }
+    @keyframes shimmerText {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 240% 50%; }
     }
     .hero-title { font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .hero-artist { font-size: 13.5px; color: var(--muted); }
@@ -248,14 +266,39 @@
       font-size: 14px;
       font-weight: 600;
       text-align: center;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .hero-progress {
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+    }
+    .hero-bar {
+      flex: 1;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--bg-elev-strong);
+      overflow: hidden;
+    }
+    .hero-bar i {
+      display: block;
+      height: 100%;
+      width: 24%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent), #22d3ee);
+      transition: width 0.3s linear;
     }
     .eq-bars {
       display: grid;
       grid-template-columns: repeat(10, 1fr);
       gap: 8px;
       align-items: end;
-      height: 64px;
-      margin: 18px 0 16px;
+      height: 62px;
+      margin: 14px 0 14px;
       padding: 0 4px;
     }
     .eq-bars span {
@@ -263,12 +306,11 @@
       border-radius: 999px;
       background: linear-gradient(180deg, var(--accent), rgba(124, 92, 255, 0.25));
       height: 24%;
-      transition: height 0.35s ease;
+      transition: height 0.28s ease;
     }
     .hero-controls {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
+      flex-direction: column;
       gap: 10px;
     }
     .hero-tabs {
@@ -292,13 +334,40 @@
       color: #fff;
     }
 
-    /* Sticky Scroll Phone Tour (Leftovers style) */
+    /* Platform Switcher Pill */
+    .platform-switch {
+      display: inline-flex;
+      padding: 5px;
+      border-radius: 999px;
+      background: var(--bg-elev);
+      border: 1px solid var(--line);
+      backdrop-filter: blur(24px);
+      gap: 6px;
+      margin-bottom: 34px;
+    }
+    .platform-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 20px;
+      border-radius: 999px;
+      font-size: 14.5px;
+      font-weight: 650;
+      color: var(--muted);
+      transition: all 0.25s ease;
+    }
+    .platform-btn.active {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 8px 22px var(--accent-glow);
+    }
+
+    /* Sticky Scroll Phone Tour */
     .tour-grid {
       display: grid;
-      grid-template-columns: 0.95fr 1.05fr;
+      grid-template-columns: 0.92fr 1.08fr;
       gap: 54px;
       align-items: start;
-      margin-top: 34px;
     }
     .phone-wrap {
       position: sticky;
@@ -307,7 +376,7 @@
       justify-content: center;
       perspective: 1200px;
     }
-    .phone-stage {
+    .phone-stage, .mac-stage {
       position: relative;
       transition: transform 0.22s ease-out;
     }
@@ -316,8 +385,8 @@
       inset: 12%;
       border-radius: 50%;
       background: var(--accent);
-      filter: blur(72px);
-      opacity: 0.32;
+      filter: blur(78px);
+      opacity: 0.30;
       z-index: 0;
     }
     .phone {
@@ -338,34 +407,98 @@
       overflow: hidden;
       background: #000;
     }
-    .phone-screen img {
+    .phone-screen img, .mac-frame img {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
       object-fit: cover;
       opacity: 0;
-      transform: scale(1.02);
-      transition: opacity 0.4s ease, transform 0.4s ease;
+      transform: scale(1.015);
+      transition: opacity 0.42s ease, transform 0.42s ease;
     }
-    .phone-screen img.active {
+    .phone-screen img.active, .mac-frame img.active {
       opacity: 1;
       transform: scale(1);
+    }
+
+    /* Large Realistic MacBook Sticky Scroll Tour */
+    .mac-tour-grid {
+      display: grid;
+      grid-template-columns: 1.48fr 0.72fr;
+      gap: 38px;
+      align-items: start;
+    }
+    .mac-wrap {
+      position: sticky;
+      top: 96px;
+      perspective: 1500px;
+    }
+    .macbook-lid {
+      position: relative;
+      z-index: 2;
+      background: #0c0d12;
+      border-radius: 22px 22px 8px 8px;
+      padding: 13px 13px 16px;
+      border: 1.5px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55);
+    }
+    .macbook-notch {
+      position: absolute;
+      top: 13px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 82px;
+      height: 14px;
+      background: #0c0d12;
+      border-radius: 0 0 8px 8px;
+      z-index: 5;
+    }
+    .macbook-cam {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #1f2437;
+      margin: 4px auto 0;
+    }
+    .mac-frame {
+      position: relative;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #05060b;
+      aspect-ratio: 16 / 10;
+    }
+    .macbook-base {
+      position: relative;
+      z-index: 1;
+      width: 106%;
+      margin-left: -3%;
+      height: 18px;
+      border-radius: 2px 2px 14px 14px;
+      background: linear-gradient(180deg, #b8bcc8 0%, #7f8494 55%, #555967 100%);
+      box-shadow: 0 16px 34px rgba(0, 0, 0, 0.5);
+    }
+    .macbook-lip {
+      width: 96px;
+      height: 6px;
+      margin: 0 auto;
+      border-radius: 0 0 8px 8px;
+      background: rgba(20, 22, 28, 0.45);
     }
 
     .steps {
       list-style: none;
       display: flex;
       flex-direction: column;
-      gap: 20px;
+      gap: 18px;
     }
     .step {
-      padding: 24px 26px;
+      padding: 22px 24px;
       border-radius: 22px;
       background: var(--bg-elev);
       border: 1px solid var(--line);
       backdrop-filter: blur(20px);
-      transition: border-color 0.25s, background 0.25s, transform 0.25s;
+      transition: border-color 0.25s, background 0.25s;
       cursor: pointer;
     }
     .step.active {
@@ -381,8 +514,8 @@
       color: var(--accent);
       margin-bottom: 6px;
     }
-    .step h3 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
-    .step p { color: var(--muted); font-size: 15px; }
+    .step h3 { font-size: 19px; font-weight: 700; margin-bottom: 6px; }
+    .step p { color: var(--muted); font-size: 14.5px; }
     .inline-shot {
       display: none;
       width: 100%;
@@ -391,35 +524,12 @@
       margin: 16px auto 0;
       box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4);
     }
-
-    /* macOS Showcase */
-    .mac-card {
-      background: var(--bg-elev);
-      border: 1px solid var(--line);
-      border-radius: var(--radius);
-      padding: 22px;
-      backdrop-filter: blur(28px);
-      box-shadow: var(--shadow);
-    }
-    .mac-tabs {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 18px;
-      align-items: center;
-    }
-    .mac-frame {
-      border-radius: 18px;
-      overflow: hidden;
-      border: 1px solid var(--line);
-      background: #07080d;
-      aspect-ratio: 16 / 10;
-    }
-    .mac-frame img {
+    .mac-inline-shot {
+      display: none;
       width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
+      border-radius: 14px;
+      margin-top: 14px;
+      border: 1px solid var(--line);
     }
 
     /* Make it yours playground */
@@ -447,7 +557,85 @@
     }
     .swatch.active { border-color: #fff; transform: scale(1.1); box-shadow: 0 0 18px var(--accent-glow); }
 
-    /* Changelog / What's new */
+    .icon-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .icon-choice {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .icon-choice img {
+      width: 100%;
+      aspect-ratio: 1;
+      border-radius: 14px;
+      border: 2px solid var(--line);
+      transition: transform 0.18s, border-color 0.2s, box-shadow 0.2s;
+    }
+    .icon-choice.active { color: var(--accent); }
+    .icon-choice.active img {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px var(--accent-glow);
+    }
+    .docs-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 18px;
+    }
+    .creator-card {
+      padding: 28px;
+      backdrop-filter: blur(36px) saturate(180%);
+      -webkit-backdrop-filter: blur(36px) saturate(180%);
+    }
+    .credits-card {
+      margin-top: 18px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    .credit-item {
+      padding: 16px 18px;
+      border-radius: 18px;
+      background: var(--bg-elev-strong);
+      border: 1px solid var(--line);
+      backdrop-filter: blur(22px);
+      transition: border-color 0.2s, transform 0.18s;
+    }
+    .credit-item:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+    }
+    .credit-item strong { display: block; font-size: 15px; margin-bottom: 4px; }
+    .credit-item span { font-size: 13px; color: var(--muted); }
+    .creator-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      line-height: 1.65;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid var(--line);
+      margin-top: 12px;
+      overflow-x: auto;
+    }
+    @media (max-width: 640px) {
+      .creator-card { padding: 20px; }
+      .creator-code { text-align: left; width: 100%; }
+    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    @media (max-width: 600px) {
+      .icon-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
+    /* Changelog */
     .release-list { display: grid; gap: 16px; }
     .release-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
     .tag {
@@ -459,13 +647,7 @@
       color: var(--accent);
     }
     .release-list ul { padding-left: 18px; color: var(--muted); font-size: 14.5px; display: grid; gap: 6px; }
-    details.older summary {
-      cursor: pointer;
-      font-weight: 600;
-      font-size: 14.5px;
-      color: var(--muted);
-      list-style: none;
-    }
+    details.older summary { cursor: pointer; font-weight: 600; font-size: 14.5px; color: var(--muted); list-style: none; }
 
     /* Modal Sheet */
     .sheet-backdrop {
@@ -528,12 +710,102 @@
     .foot-links { display: flex; flex-wrap: wrap; gap: 16px; }
     .foot-links a:hover { color: var(--text); }
 
-    @media (max-width: 900px) {
-      .hero { grid-template-columns: 1fr; }
-      .tour-grid { grid-template-columns: 1fr; }
-      .phone-wrap { display: none; }
-      .inline-shot { display: block; }
+    .swipe-meta {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 12px;
+      padding: 0 4px;
+    }
+    .swipe-hint { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .swipe-dots { display: flex; gap: 6px; align-items: center; }
+    .swipe-dots button {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--line);
+      transition: width 0.25s ease, background 0.25s ease;
+    }
+    .swipe-dots button.active {
+      width: 20px;
+      background: var(--accent);
+    }
+
+    @media (max-width: 960px) {
+      .hero { grid-template-columns: 1fr; gap: 32px; padding-top: 34px; padding-bottom: 44px; }
+      .tour-grid, .mac-tour-grid { grid-template-columns: 1fr; }
+      .phone-wrap, .mac-wrap { display: none; }
+      .inline-shot, .mac-inline-shot { display: block; }
       .bar nav { display: none; }
+      .steps {
+        flex-direction: row;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        -webkit-overflow-scrolling: touch;
+        gap: 14px;
+        padding: 4px 2px 10px;
+        scrollbar-width: none;
+      }
+      .steps::-webkit-scrollbar { display: none; }
+      .step {
+        flex: 0 0 85%;
+        scroll-snap-align: center;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      .swipe-meta { display: flex; }
+    }
+
+    @media (max-width: 640px) {
+      .bar {
+        margin: 10px 12px 0;
+        padding: 6px 8px 6px 12px;
+        gap: 8px;
+        top: 10px;
+      }
+      .brand { gap: 8px; font-size: 14px; }
+      .brand img { width: 24px; height: 24px; }
+      .round { width: 32px; height: 32px; }
+      .bar .pill.small { padding: 7px 12px; font-size: 12.5px; }
+
+      section { padding: 44px 16px; }
+      h1 { font-size: 38px; }
+      h2 { font-size: 28px; }
+      .lede { font-size: 16px; margin-top: 14px; }
+      .section-lede { font-size: 15px; margin-bottom: 20px; }
+
+      .actions { gap: 10px; }
+      .actions .pill { flex: 1 1 140px; padding: 11px 14px; font-size: 14px; }
+
+      .hero-card { padding: 18px; border-radius: 24px; }
+      .hero-art { width: 54px; height: 54px; border-radius: 14px; }
+      .hero-title { font-size: 15.5px; }
+      .hero-artist { font-size: 12.5px; }
+      .eq-bars { gap: 5px; height: 50px; }
+
+      .platform-switch { display: flex; width: 100%; margin-bottom: 24px; }
+      .platform-btn { flex: 1; justify-content: center; padding: 10px 10px; font-size: 13.5px; }
+
+      .steps { gap: 14px; }
+      .step { padding: 18px; border-radius: 20px; }
+      .step h3 { font-size: 17.5px; }
+      .inline-shot { max-width: 230px; border-radius: 22px; }
+
+      .glass-card { padding: 18px; border-radius: 22px; }
+      .btn-row .pill.small { flex: 1 1 auto; text-align: center; }
+
+      .sheet { padding: 20px 16px; border-radius: 24px; max-height: 90dvh; }
+      .sheet-tabs { flex-wrap: wrap; }
+
+      footer {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 28px 16px 44px;
+      }
+      .foot-links { gap: 12px 16px; }
     }
   </style>
 </head>
@@ -542,13 +814,13 @@
 
   <header class="bar" id="bar">
     <a class="brand" href="#top">
-      <img src="assets/logo.png" alt="Sur Music" width="28" height="28" />
+      <img id="brand-icon" src="assets/logo.png" alt="Sur Music" width="28" height="28" />
       <span>Sur Music</span>
     </a>
     <nav aria-label="Sections">
-      <a href="#tour">iPhone Tour</a>
-      <a href="#mac">macOS App</a>
+      <a href="#tour">Explore</a>
       <a href="#look">Personalize</a>
+      <a href="#docs">Docs</a>
       <a href="#new">What's new</a>
     </nav>
     <button class="round" id="theme" type="button" aria-label="Switch between light and dark">
@@ -558,12 +830,12 @@
   </header>
 
   <main>
-    <!-- Hero -->
+    <!-- 1. First talk about Sur Music -->
     <section class="hero" id="top">
       <div>
         <h1>Music that moves with you.</h1>
         <p class="lede">
-          Sur Music is a native SwiftUI &amp; Liquid Glass music player for <strong>macOS</strong> and <strong>iPhone</strong>. Stream effortlessly, sing along with word-by-word karaoke lyrics, watch synced music videos, and shape your sound with a studio 10-band equalizer.
+          <strong>Sur Music</strong> is a native SwiftUI &amp; Liquid Glass music player crafted for both <strong>MacBook</strong> and <strong>iPhone</strong>. Stream without ads, sing along with word-by-word karaoke lyrics, watch synced music videos, and sculpt your sound with a real-time 10-band equalizer.
         </p>
         <div class="actions">
           <button class="pill primary" type="button" data-open-sheet="mac">Download for macOS</button>
@@ -575,7 +847,7 @@
 
       <div class="hero-card" aria-label="Interactive Now Playing Preview">
         <div class="hero-track">
-          <img class="hero-art" src="assets/logo.png" alt="Track artwork" />
+          <img class="hero-art" id="hero-art" src="assets/logo.png" alt="Track artwork" />
           <div class="hero-meta">
             <span class="hero-badge" id="hero-badge">SUR MUSIC · LIVE PREVIEW</span>
             <div class="hero-title" id="hero-title">Midnight Liquid Glass</div>
@@ -588,12 +860,23 @@
 
         <div class="hero-lyric" id="hero-lyric">Tap play to preview live 10-band EQ &amp; synced lyrics</div>
 
+        <div class="hero-progress">
+          <span id="hero-elapsed">0:42</span>
+          <div class="hero-bar"><i id="hero-bar-fill"></i></div>
+          <span id="hero-duration">3:24</span>
+        </div>
+
         <div class="eq-bars" id="eq-bars" aria-hidden="true">
           <span></span><span></span><span></span><span></span><span></span>
           <span></span><span></span><span></span><span></span><span></span>
         </div>
 
         <div class="hero-controls">
+          <div class="hero-tabs" id="track-picker">
+            <button class="chip active" type="button" data-track="0">Midnight Glass</button>
+            <button class="chip" type="button" data-track="1">Lo-Fi Chill</button>
+            <button class="chip" type="button" data-track="2">Acoustic Live</button>
+          </div>
           <div class="hero-tabs" id="eq-presets">
             <button class="chip active" type="button" data-eq="flat">Flat</button>
             <button class="chip" type="button" data-eq="bass">Bass Boost</button>
@@ -604,12 +887,18 @@
       </div>
     </section>
 
-    <!-- Interactive Sticky iPhone Tour -->
+    <!-- 2. Choose iPhone or MacBook, then show that interactive scroll tour -->
     <section id="tour" aria-labelledby="tour-title">
-      <h2 id="tour-title">Sur Music for iPhone, up close</h2>
-      <p class="section-lede">Built from the ground up in SwiftUI with native iOS Liquid Glass, hold-and-slide tab switching, and a floating mini-player that docks smoothly as you scroll.</p>
+      <h2 id="tour-title">Choose your device, take the tour</h2>
+      <p class="section-lede">Pick <strong>iPhone</strong> or <strong>MacBook</strong> below to explore the native Liquid Glass experience as you scroll.</p>
 
-      <div class="tour-grid">
+      <div class="platform-switch" role="tablist" aria-label="Choose device">
+        <button class="platform-btn active" type="button" data-platform="ios" role="tab" aria-selected="true">iPhone (iOS)</button>
+        <button class="platform-btn" type="button" data-platform="mac" role="tab" aria-selected="false">MacBook (macOS)</button>
+      </div>
+
+      <!-- iPhone Tour -->
+      <div class="tour-grid" id="tour-ios">
         <div class="phone-wrap" aria-hidden="true">
           <div class="phone-stage" id="phone-stage">
             <div class="t-halo"></div>
@@ -672,35 +961,113 @@
           </li>
         </ol>
       </div>
-    </section>
+      <div class="swipe-meta" id="ios-swipe-meta">
+        <span class="swipe-hint">← Swipe screenshots →</span>
+        <div class="swipe-dots" id="ios-dots"></div>
+      </div>
 
-    <!-- macOS Showcase -->
-    <section id="mac" aria-labelledby="mac-title">
-      <h2 id="mac-title">Sur Music for macOS</h2>
-      <p class="section-lede">The flagship Mac desktop app — native AppKit &amp; SwiftUI with menu bar mini-player, AVAudioEngine 10-band parametric EQ, equal-power crossfade, and local library management.</p>
+      <!-- Large Realistic MacBook Tour -->
+      <div class="mac-tour-grid" id="tour-mac" hidden>
+        <div class="mac-wrap" aria-hidden="true">
+          <div class="mac-stage" id="mac-stage">
+            <div class="t-halo"></div>
+            <div class="macbook-lid">
+              <div class="macbook-notch"><div class="macbook-cam"></div></div>
+              <div class="mac-frame" id="mac-screen">
+                <img src="assets/home.png" class="active" data-mac-step="0" alt="Sur Music macOS Home" />
+                <img src="assets/now-playing.png" data-mac-step="1" alt="Sur Music macOS Now Playing" />
+                <img src="assets/lyrics.png" data-mac-step="2" alt="Sur Music macOS Lyrics" />
+                <img src="assets/video-player.png" data-mac-step="3" alt="Sur Music macOS Video Player" />
+                <img src="assets/equalizer.png" data-mac-step="4" alt="Sur Music macOS Equalizer" />
+                <img src="assets/stats.png" data-mac-step="5" alt="Sur Music macOS Stats" />
+              </div>
+            </div>
+            <div class="macbook-base"><div class="macbook-lip"></div></div>
+          </div>
+        </div>
 
-      <div class="mac-card">
-        <div class="mac-tabs" id="mac-tabs">
-          <button class="chip active" type="button" data-mac="assets/home.png">Home</button>
-          <button class="chip" type="button" data-mac="assets/now-playing.png">Now Playing</button>
-          <button class="chip" type="button" data-mac="assets/lyrics.png">Karaoke Lyrics</button>
-          <button class="chip" type="button" data-mac="assets/video-player.png">Video Player</button>
-          <button class="chip" type="button" data-mac="assets/equalizer.png">10-Band EQ</button>
-          <button class="chip" type="button" data-mac="assets/stats.png">Stats</button>
-          <a class="pill primary small" style="margin-left:auto" href="https://github.com/aneesh-1999/sur-music/releases/download/v1.1.0/SurMusic-v1.1.0-macOS.dmg">Download DMG (v1.1.0)</a>
-        </div>
-        <div class="mac-frame">
-          <img id="mac-img" src="assets/home.png" alt="Sur Music for macOS" />
-        </div>
+        <ol class="steps" id="mac-steps">
+          <li class="step active" data-mac-step="0">
+            <div class="step-num">01 · Desktop Home</div>
+            <h3>Made for You &amp; Personalized Radio</h3>
+            <p>Tailored Quick Picks, Made for You mixes, Artists You Follow, and multi-signal recommendations right on your MacBook.</p>
+            <img class="mac-inline-shot" src="assets/home.png" alt="macOS Home" loading="lazy" />
+          </li>
+          <li class="step" data-mac-step="1">
+            <div class="step-num">02 · Expanded Player</div>
+            <h3>Liquid Glass &amp; Motion Canvas</h3>
+            <p>Immersive Mac Now Playing view with dynamic artwork palettes, Motion Canvas, and Apple Media Key / Touch Bar integration.</p>
+            <img class="mac-inline-shot" src="assets/now-playing.png" alt="macOS Now Playing" loading="lazy" />
+          </li>
+          <li class="step" data-mac-step="2">
+            <div class="step-num">03 · Karaoke Lyrics</div>
+            <h3>Word-by-Word Side Panel &amp; Full View</h3>
+            <p>Crisp synced lyrics with instant seek, lyric quote card export, and automatic per-track timing offsets.</p>
+            <img class="mac-inline-shot" src="assets/lyrics.png" alt="macOS Lyrics" loading="lazy" />
+          </li>
+          <li class="step" data-mac-step="3">
+            <div class="step-num">04 · Video Player</div>
+            <h3>Synced Music Videos + SponsorBlock</h3>
+            <p>Watch matched music videos directly inside Sur Music with SponsorBlock intro skipping and quality selection.</p>
+            <img class="mac-inline-shot" src="assets/video-player.png" alt="macOS Video Player" loading="lazy" />
+          </li>
+          <li class="step" data-mac-step="4">
+            <div class="step-num">05 · Parametric EQ</div>
+            <h3>Real-Time 10-Band Audio Engine</h3>
+            <p>AVAudioEngine + MTAudioProcessingTap DSP across both streamed and local tracks, with Headphone AutoEQ presets.</p>
+            <img class="mac-inline-shot" src="assets/equalizer.png" alt="macOS Equalizer" loading="lazy" />
+          </li>
+          <li class="step" data-mac-step="5">
+            <div class="step-num">06 · Listening Stats</div>
+            <h3>Desktop Replay &amp; Play Counts</h3>
+            <p>Inspect your top artists, most-played tracks, albums, and listening time across your Mac library.</p>
+            <img class="mac-inline-shot" src="assets/stats.png" alt="macOS Stats" loading="lazy" />
+          </li>
+        </ol>
+      </div>
+      <div class="swipe-meta" id="mac-swipe-meta" hidden>
+        <span class="swipe-hint">← Swipe screenshots →</span>
+        <div class="swipe-dots" id="mac-dots"></div>
       </div>
     </section>
 
     <!-- Make it yours -->
     <section id="look" aria-labelledby="look-title">
       <h2 id="look-title">Make it yours</h2>
-      <p class="section-lede">Pick your accent color and surface glass live — every button, tile, and Liquid Glass highlight adapts across both Mac and iPhone.</p>
+      <p class="section-lede">Pick your accent color and surface glass live — every button, tile, and Liquid Glass highlight adapts across both MacBook and iPhone.</p>
 
       <div class="look-grid">
+        <div class="glass-card" style="grid-column: 1 / -1">
+          <h3>6 Selectable iOS App Icons</h3>
+          <p>Tap any Sur Music App Icon below to preview its matching Liquid Glass accent across the site — all 6 are built right into Sur Music for iOS Settings.</p>
+          <div class="icon-grid" id="icon-picker">
+            <button class="icon-choice active" type="button" data-icon-color="#fa243c" data-icon-surface="dark">
+              <img src="assets/icons/default.png" alt="Default App Icon" />
+              <span>Default</span>
+            </button>
+            <button class="icon-choice" type="button" data-icon-color="#7c5cff" data-icon-surface="black">
+              <img src="assets/icons/black.png" alt="Obsidian Black App Icon" />
+              <span>Obsidian</span>
+            </button>
+            <button class="icon-choice" type="button" data-icon-color="#3b82f6" data-icon-surface="light">
+              <img src="assets/icons/white.png" alt="Pure White App Icon" />
+              <span>Pure White</span>
+            </button>
+            <button class="icon-choice" type="button" data-icon-color="#7c5cff" data-icon-surface="dark">
+              <img src="assets/icons/violet.png" alt="Electric Violet App Icon" />
+              <span>Violet</span>
+            </button>
+            <button class="icon-choice" type="button" data-icon-color="#00d2b8" data-icon-surface="dark">
+              <img src="assets/icons/teal.png" alt="Aurora Teal App Icon" />
+              <span>Aurora</span>
+            </button>
+            <button class="icon-choice" type="button" data-icon-color="#f59e0b" data-icon-surface="black">
+              <img src="assets/icons/gold.png" alt="Midnight Gold App Icon" />
+              <span>Gold</span>
+            </button>
+          </div>
+        </div>
+
         <div class="glass-card">
           <h3>Accent Color</h3>
           <p>Tap a swatch to preview Sur Music's signature Liquid Glass tint across this page.</p>
@@ -732,10 +1099,54 @@
       </div>
     </section>
 
-    <!-- What's new -->
+    <!-- Documentation, Install Guides, Feature Requests & Bug Reports -->
+    <section id="docs" aria-labelledby="docs-title">
+      <h2 id="docs-title">Documentation &amp; Community</h2>
+      <p class="section-lede">Everything you need to install Sur Music on MacBook or iPhone, request new features, or report a bug across both repositories.</p>
+
+      <div class="docs-grid">
+        <div class="glass-card">
+          <h3>macOS Install Guide</h3>
+          <p>Download the universal <code>.dmg</code>, drag <strong>Sur Music.app</strong> to Applications, and if macOS Gatekeeper warns on first launch, Right-Click → <strong>Open</strong> (or run <code>xattr -cr "/Applications/Sur Music.app"</code>).</p>
+          <div class="btn-row">
+            <a class="pill primary small" href="https://github.com/aneesh-1999/sur-music/releases/download/v1.1.0/SurMusic-v1.1.0-macOS.dmg">Download DMG</a>
+            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music#readme">macOS README</a>
+          </div>
+        </div>
+
+        <div class="glass-card">
+          <h3>iPhone Install (7-Day Free Xcode)</h3>
+          <p>We don't distribute a paid-signed <code>.ipa</code>. Clone the iOS repo on your Mac, pick your <strong>Personal Team</strong> in Xcode, press <strong>⌘R</strong>, and Trust your Apple ID in Settings. Re-run every <strong>7 days</strong> to renew (data stays intact).</p>
+          <div class="btn-row">
+            <button class="pill primary small" type="button" data-open-sheet="ios">Step-by-Step Guide</button>
+            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music-ios#readme">iOS README</a>
+          </div>
+        </div>
+
+        <div class="glass-card">
+          <h3>Request a Feature</h3>
+          <p>Have an idea for Liquid Glass UI, lyrics, audio DSP, or library sync? Open a feature request on the Mac or iPhone repository.</p>
+          <div class="btn-row">
+            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music/issues/new?labels=enhancement&title=%5BFeature%5D+">macOS Feature</a>
+            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music-ios/issues/new?labels=enhancement&title=%5BFeature%5D+">iOS Feature</a>
+          </div>
+        </div>
+
+        <div class="glass-card">
+          <h3>Report a Bug</h3>
+          <p>Found a playback glitch, UI overlap, or crash? File a bug report with your macOS/iOS version and steps to reproduce.</p>
+          <div class="btn-row">
+            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music/issues/new?labels=bug&title=%5BBug%5D+">macOS Bug</a>
+            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music-ios/issues/new?labels=bug&title=%5BBug%5D+">iOS Bug</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- What's new & Full Version History with Downloads -->
     <section id="new" aria-labelledby="new-title">
-      <h2 id="new-title">What's new</h2>
-      <p class="section-lede">Latest updates across Sur Music for iOS and macOS.</p>
+      <h2 id="new-title">What's new &amp; Releases</h2>
+      <p class="section-lede">Release notes and direct downloads for current and previous versions of Sur Music.</p>
 
       <div class="release-list">
         <div class="glass-card">
@@ -748,6 +1159,10 @@
             <li>Redesigned Home with inline Search bar, Made for You mixes, Quick Picks, Because You Listened, and Artists You Follow.</li>
             <li>Apple Music-style Now Playing with Add to Playlist, live mini-lyrics under Artwork &amp; Video, Lock Screen / Dynamic Island / Apple Watch artwork, Studio 10-band EQ, and 6 selectable App Icons.</li>
           </ul>
+          <div class="btn-row">
+            <button class="pill primary small" type="button" data-open-sheet="ios">Install on iPhone</button>
+            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music-ios">View Source on GitHub</a>
+          </div>
         </div>
 
         <div class="glass-card">
@@ -756,14 +1171,84 @@
             <span class="tag">Latest Mac Release</span>
           </div>
           <ul>
-            <li>Upgraded macOS player performance, personalized Home mixes, synced video polish, and DMG + ZIP universal builds.</li>
+            <li>Upgraded macOS player performance, personalized Home mixes, synced video polish, and universal Apple Silicon + Intel builds.</li>
+            <li>Enhanced 10-band parametric EQ presets, Motion Canvas, and reliable stream buffering.</li>
           </ul>
-          <details class="older" style="margin-top:14px">
-            <summary>View v1.0.0 macOS Release Notes ▾</summary>
-            <ul style="margin-top:10px">
-              <li>Initial release of Sur Music for macOS with Liquid Glass UI, 10-band parametric EQ, equal-power crossfade, LRCLIB synced lyrics, and `.surmusicbackup` export/restore.</li>
-            </ul>
+          <div class="btn-row">
+            <a class="pill primary small" href="https://github.com/aneesh-1999/sur-music/releases/download/v1.1.0/SurMusic-v1.1.0-macOS.dmg">Download .DMG (v1.1.0)</a>
+            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music/releases/download/v1.1.0/SurMusic-v1.1.0-macOS.zip">Download .ZIP</a>
+            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music/releases/tag/v1.1.0">Release Notes</a>
+          </div>
+
+          <details class="older" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)">
+            <summary>Older Versions &amp; Changelogs (v1.0.0) ▾</summary>
+            <div style="margin-top:12px">
+              <div class="release-head">
+                <strong style="font-size:15.5px">Sur Music for macOS — v1.0.0</strong>
+                <span class="tag">Initial Release</span>
+              </div>
+              <ul>
+                <li>Initial release of Sur Music for macOS with Liquid Glass UI, 10-band parametric EQ, equal-power crossfade, LRCLIB synced lyrics, SponsorBlock music videos, and <code>.surmusicbackup</code> export/restore.</li>
+              </ul>
+              <div class="btn-row">
+                <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music/releases/tag/v1.0.0">v1.0.0 Release &amp; Downloads</a>
+                <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music/releases">All Releases</a>
+              </div>
+            </div>
           </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Creator & Developer -->
+    <section id="creator" aria-labelledby="creator-title">
+      <h2 id="creator-title">Creator &amp; Developer</h2>
+      <p class="section-lede">Designed and engineered as a native SwiftUI ecosystem across MacBook and iPhone.</p>
+
+      <div class="glass-card creator-card">
+        <div style="min-width:0;width:100%">
+          <div class="release-head" style="margin-bottom:6px">
+            <h3 style="font-size:22px;font-weight:800;margin:0">Aneesh Dallakoti</h3>
+            <span class="tag">@Anishddc</span>
+          </div>
+          <p>Building fast, native, ad-free Apple ecosystem music experiences with Liquid Glass UI, studio audio DSP, and open-source transparency.</p>
+
+          <div class="creator-code">
+            <span style="color:#f472b6">let</span> creator = <span style="color:#34d399">"Aneesh Dallakoti"</span><br/>
+            <span style="color:#f472b6">let</span> ecosystem = [<span style="color:#38bdf8">"Sur Music macOS v1.1.0"</span>, <span style="color:#38bdf8">"Sur Music iOS v1.0.0"</span>]<br/>
+            <span style="color:#f472b6">let</span> stack = [<span style="color:#fbbf24">"SwiftUI"</span>, <span style="color:#fbbf24">"AppKit"</span>, <span style="color:#fbbf24">"AVFoundation"</span>]
+          </div>
+
+          <div class="btn-row">
+            <a class="pill primary small" href="https://github.com/Anishddc">GitHub @Anishddc</a>
+            <a class="pill quiet small" href="https://anishdallakoti.com.np">Portfolio</a>
+            <a class="pill quiet small" href="https://instagram.com/iam_aneesh.d">Instagram</a>
+            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music">macOS Repo</a>
+            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music-ios">iOS Repo</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass-card" style="margin-top:18px">
+        <div class="release-head" style="margin-bottom:6px">
+          <h3 style="margin:0">Credits &amp; Gratitude</h3>
+          <span class="tag">Impossible Without Them</span>
+        </div>
+        <p>Sur Music for macOS and iOS would not be possible without these open-source projects and lyric providers:</p>
+
+        <div class="credits-card">
+          <a class="credit-item" href="https://github.com/Clash-Projects/LastWave-native">
+            <strong>LastWave (LastWave-native)</strong>
+            <span>Special thanks for the Liquid Glass UI/UX inspiration and streaming architecture.</span>
+          </a>
+          <a class="credit-item" href="https://lrclib.net">
+            <strong>LRCLIB (lrclib.net)</strong>
+            <span>Time-synced LRC &amp; plain lyrics provider powering karaoke playback.</span>
+          </a>
+          <a class="credit-item" href="https://sponsor.ajay.app">
+            <strong>SponsorBlock</strong>
+            <span>Community-powered music video intro &amp; non-music segment skipping.</span>
+          </a>
         </div>
       </div>
     </section>
@@ -836,33 +1321,115 @@
     });
     surfaceButtons.forEach(btn => btn.addEventListener('click', () => setSurface(btn.dataset.surface)));
 
-    // Accent swatches
+    // Accent swatches & App Icon picker
+    function applyAccent(c) {
+      document.documentElement.style.setProperty('--accent', c);
+      document.documentElement.style.setProperty('--accent-soft', c + '2e');
+      document.documentElement.style.setProperty('--accent-glow', c + '5e');
+      document.querySelectorAll('#swatches .swatch').forEach(s => s.classList.toggle('active', s.dataset.color === c));
+    }
     document.querySelectorAll('#swatches .swatch').forEach(btn => {
+      btn.addEventListener('click', () => applyAccent(btn.dataset.color));
+    });
+    document.querySelectorAll('#icon-picker .icon-choice').forEach(btn => {
       btn.addEventListener('click', () => {
-        const c = btn.dataset.color;
-        document.documentElement.style.setProperty('--accent', c);
-        document.documentElement.style.setProperty('--accent-soft', c + '2e');
-        document.documentElement.style.setProperty('--accent-glow', c + '5e');
-        document.querySelectorAll('#swatches .swatch').forEach(s => s.classList.toggle('active', s === btn));
+        document.querySelectorAll('#icon-picker .icon-choice').forEach(b => b.classList.toggle('active', b === btn));
+        const imgSrc = btn.querySelector('img')?.getAttribute('src');
+        if (imgSrc) {
+          const brandIcon = document.getElementById('brand-icon');
+          const heroArt = document.getElementById('hero-art');
+          const favicon = document.getElementById('favicon');
+          if (brandIcon) brandIcon.src = imgSrc;
+          if (heroArt) heroArt.src = imgSrc;
+          if (favicon) favicon.href = imgSrc;
+        }
+        if (btn.dataset.iconColor) applyAccent(btn.dataset.iconColor);
+        if (btn.dataset.iconSurface) setSurface(btn.dataset.iconSurface);
       });
     });
 
-    // Interactive EQ hero widget
+    // Interactive Playful Hero Preview
+    const sampleTracks = [
+      {
+        badge: 'SUR MUSIC · LIVE PREVIEW',
+        title: 'Midnight Liquid Glass',
+        artist: 'Sur Music Spatial Mix · 256k AAC',
+        duration: 204,
+        lyrics: [
+          'Floating in Liquid Glass, every beat crystal clear',
+          'Synced to the word, right on your lock screen',
+          'Ten bands sculpted for your headphones',
+          'Seamless from MacBook to iPhone'
+        ]
+      },
+      {
+        badge: 'SUR MUSIC · KARAOKE SYNC',
+        title: 'Late Night Lo-Fi Rain',
+        artist: 'Chill & Unwind · LRCLIB Synced',
+        duration: 186,
+        lyrics: [
+          'Soft rain falling on the studio glass',
+          'Warm bass glowing under midnight lights',
+          'No ads, no clutter — just pure music'
+        ]
+      },
+      {
+        badge: 'SUR MUSIC · STUDIO AUDIO',
+        title: 'Acoustic Session (Live)',
+        artist: 'Unplugged · 10-Band EQ Active',
+        duration: 232,
+        lyrics: [
+          'Crystal vocals tuned with Studio EQ',
+          'Equal-power crossfade into the next song',
+          'Every play tracked in your Listening Stats'
+        ]
+      }
+    ];
+
     const eqPresets = {
       flat: [45, 45, 45, 45, 45, 45, 45, 45, 45, 45],
       bass: [88, 82, 70, 56, 46, 44, 46, 52, 56, 58],
       vocal: [32, 34, 44, 62, 78, 84, 76, 62, 48, 42],
       electronic: [84, 78, 56, 38, 42, 52, 68, 78, 84, 88]
     };
+
     const eqBars = document.querySelectorAll('#eq-bars span');
     let eqTimer = null;
     let isPlaying = false;
     let currentPreset = 'flat';
+    let currentTrackIdx = 0;
+    let lyricIdx = 0;
+    let elapsedSec = 42;
+
+    function fmtTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s < 10 ? '0' : ''}${s}`;
+    }
+
+    function selectSampleTrack(idx) {
+      currentTrackIdx = idx;
+      const t = sampleTracks[idx];
+      document.getElementById('hero-badge').textContent = t.badge;
+      document.getElementById('hero-title').textContent = t.title;
+      document.getElementById('hero-artist').textContent = t.artist;
+      document.getElementById('hero-duration').textContent = fmtTime(t.duration);
+      elapsedSec = 24;
+      document.getElementById('hero-elapsed').textContent = fmtTime(elapsedSec);
+      document.getElementById('hero-bar-fill').style.width = ((elapsedSec / t.duration) * 100) + '%';
+      lyricIdx = 0;
+      document.getElementById('hero-lyric').textContent = t.lyrics[0];
+      document.querySelectorAll('#track-picker .chip').forEach(b => b.classList.toggle('active', Number(b.dataset.track) === idx));
+    }
+
+    document.querySelectorAll('#track-picker .chip').forEach(btn => {
+      btn.addEventListener('click', () => selectSampleTrack(Number(btn.dataset.track)));
+    });
 
     function renderBars(jitter = false) {
       const vals = eqPresets[currentPreset];
       eqBars.forEach((bar, i) => {
-        const delta = jitter ? (Math.random() * 24 - 12) : 0;
+        const delta = jitter ? (Math.random() * 26 - 13) : 0;
         const h = Math.min(98, Math.max(14, vals[i] + delta));
         bar.style.height = h + '%';
       });
@@ -877,25 +1444,24 @@
       });
     });
 
-    const lyrics = [
-      'Floating in Liquid Glass, every beat crystal clear',
-      'Synced to the word, right on your lock screen',
-      'Ten bands sculpted for your headphones',
-      'Seamless from Mac to iPhone'
-    ];
-    let lyricIdx = 0;
     document.getElementById('hero-play').addEventListener('click', () => {
       isPlaying = !isPlaying;
+      document.getElementById('hero-art').classList.toggle('playing', isPlaying);
       document.getElementById('hero-play-icon').innerHTML = isPlaying
         ? '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>'
         : '<path d="M8 5v14l11-7z"/>';
       if (isPlaying) {
-        document.getElementById('hero-lyric').textContent = lyrics[lyricIdx % lyrics.length];
+        const t = sampleTracks[currentTrackIdx];
+        document.getElementById('hero-lyric').textContent = t.lyrics[lyricIdx % t.lyrics.length];
         eqTimer = setInterval(() => {
+          const track = sampleTracks[currentTrackIdx];
+          elapsedSec = (elapsedSec + 0.32) % track.duration;
+          document.getElementById('hero-elapsed').textContent = fmtTime(elapsedSec);
+          document.getElementById('hero-bar-fill').style.width = ((elapsedSec / track.duration) * 100) + '%';
           renderBars(true);
-          if (Math.random() > 0.72) {
+          if (Math.random() > 0.78) {
             lyricIdx++;
-            document.getElementById('hero-lyric').textContent = lyrics[lyricIdx % lyrics.length];
+            document.getElementById('hero-lyric').textContent = track.lyrics[lyricIdx % track.lyrics.length];
           }
         }, 320);
       } else {
@@ -903,6 +1469,60 @@
         renderBars(false);
       }
     });
+
+    // Platform Switcher (iPhone vs MacBook)
+    const tourIOS = document.getElementById('tour-ios');
+    const tourMac = document.getElementById('tour-mac');
+    const iosSwipeMeta = document.getElementById('ios-swipe-meta');
+    const macSwipeMeta = document.getElementById('mac-swipe-meta');
+    document.querySelectorAll('.platform-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const plat = btn.dataset.platform;
+        document.querySelectorAll('.platform-btn').forEach(b => {
+          const active = b === btn;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-selected', String(active));
+        });
+        tourIOS.hidden = plat !== 'ios';
+        tourMac.hidden = plat !== 'mac';
+        if (iosSwipeMeta) iosSwipeMeta.hidden = plat !== 'ios';
+        if (macSwipeMeta) macSwipeMeta.hidden = plat !== 'mac';
+      });
+    });
+
+    // Mobile Horizontal Swipe Carousel Dots Sync
+    function setupSwipeCarousel(listId, dotsId, onIndex) {
+      const list = document.getElementById(listId);
+      const dotsWrap = document.getElementById(dotsId);
+      if (!list || !dotsWrap) return;
+      const items = Array.from(list.querySelectorAll('.step'));
+      dotsWrap.innerHTML = '';
+      const dots = items.map((_, idx) => {
+        const d = document.createElement('button');
+        d.type = 'button';
+        d.ariaLabel = `Slide ${idx + 1}`;
+        if (idx === 0) d.classList.add('active');
+        d.addEventListener('click', () => {
+          items[idx].scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+          onIndex(idx);
+        });
+        dotsWrap.appendChild(d);
+        return d;
+      });
+      list.addEventListener('scroll', () => {
+        if (window.innerWidth > 960) return;
+        const center = list.scrollLeft + list.clientWidth / 2;
+        let closest = 0;
+        let minDist = Infinity;
+        items.forEach((item, idx) => {
+          const itemCenter = item.offsetLeft + item.offsetWidth / 2;
+          const dist = Math.abs(center - itemCenter);
+          if (dist < minDist) { minDist = dist; closest = idx; }
+        });
+        dots.forEach((d, i) => d.classList.toggle('active', i === closest));
+        onIndex(closest);
+      }, { passive: true });
+    }
 
     // Sticky Phone Tour scroll + click sync
     const steps = document.querySelectorAll('#steps .step');
@@ -922,22 +1542,35 @@
     }, { rootMargin: '-38% 0px -45% 0px', threshold: 0.1 });
     steps.forEach(step => observer.observe(step));
 
-    // Subtle 3D tilt on phone stage
-    const phoneStage = document.getElementById('phone-stage');
-    if (phoneStage) {
-      window.addEventListener('mousemove', e => {
-        const x = (e.clientX / window.innerWidth - 0.5) * 10;
-        const y = (e.clientY / window.innerHeight - 0.5) * -8;
-        phoneStage.style.transform = `rotateY(${x}deg) rotateX(${y}deg)`;
-      });
+    // Sticky MacBook Tour scroll + click sync
+    const macSteps = document.querySelectorAll('#mac-steps .step');
+    const macShots = document.querySelectorAll('#mac-screen img');
+    function activateMacStep(idx) {
+      macSteps.forEach(s => s.classList.toggle('active', Number(s.dataset.macStep) === idx));
+      macShots.forEach(img => img.classList.toggle('active', Number(img.dataset.macStep) === idx));
     }
+    macSteps.forEach(step => step.addEventListener('click', () => activateMacStep(Number(step.dataset.macStep))));
 
-    // macOS screenshot tabs
-    document.querySelectorAll('#mac-tabs .chip').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.getElementById('mac-img').src = btn.dataset.mac;
-        document.querySelectorAll('#mac-tabs .chip').forEach(b => b.classList.toggle('active', b === btn));
+    const macObserver = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          activateMacStep(Number(entry.target.dataset.macStep));
+        }
       });
+    }, { rootMargin: '-38% 0px -45% 0px', threshold: 0.1 });
+    macSteps.forEach(step => macObserver.observe(step));
+
+    setupSwipeCarousel('steps', 'ios-dots', activateStep);
+    setupSwipeCarousel('mac-steps', 'mac-dots', activateMacStep);
+
+    // Subtle 3D tilt on phone & MacBook stages
+    const phoneStage = document.getElementById('phone-stage');
+    const macStage = document.getElementById('mac-stage');
+    window.addEventListener('mousemove', e => {
+      const x = (e.clientX / window.innerWidth - 0.5) * 9;
+      const y = (e.clientY / window.innerHeight - 0.5) * -7;
+      if (phoneStage) phoneStage.style.transform = `rotateY(${x}deg) rotateX(${y}deg)`;
+      if (macStage) macStage.style.transform = `rotateY(${x * 0.55}deg) rotateX(${y * 0.55}deg)`;
     });
 
     // Download & Install Modal Sheet
