@@ -423,125 +423,79 @@ struct ExpandedNowPlayingView: View {
 
     @ViewBuilder
     private func videoStageView(width: CGFloat) -> some View {
-        let height = width * (9.0 / 16.0)
-        ZStack {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(Color.black)
+        let videoHeight = max(180, width * (9.0 / 16.0) - 36)
+        VStack(spacing: 10) {
+            Group {
+                switch videoController.backend {
+                case .youtubeIFrame(let videoId):
+                    // Official YouTube IFrame Player with zero overlays on top of the player
+                    YouTubeIFramePlayerView(videoId: videoId, controller: videoController)
+                        .frame(width: width, height: videoHeight)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
-            if videoController.videoPlayer != nil {
-                NativeVideoLayerView(player: videoController.videoPlayer)
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            }
-
-            if videoController.isLoading {
-                SurMusicBrandLoader(message: "Loading synced music video...", lightForeground: true)
-                    .padding(24)
-                    .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            } else if let error = videoController.errorMessage {
-                VStack(spacing: 12) {
-                    Image(systemName: "video.slash.fill")
-                        .font(.system(size: 32))
-                        .foregroundStyle(.white.opacity(0.75))
-                    Text(error)
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.8))
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 24)
-                    Button {
-                        videoController.stopAndClear()
-                        videoController.loadIfNeeded(
-                            for: player.currentTrack,
-                            currentTime: player.currentTime,
-                            isPlaying: player.isPlaying,
-                            rate: player.playbackRate
-                        )
-                    } label: {
-                        Label("Retry", systemImage: "arrow.clockwise")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 7)
-                            .liquidGlass(in: Capsule(), interactive: true)
-                    }
-                    .buttonStyle(.plain)
-
-                    HStack(spacing: 8) {
-                        TextField("Paste YouTube link or video ID...", text: $customVideoURLInput)
-                            .textFieldStyle(.plain)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(.white.opacity(0.12), in: Capsule())
-                            .frame(maxWidth: 260)
-                            .onSubmit {
-                                videoController.loadCustomYouTubeVideo(
-                                    customVideoURLInput,
-                                    currentTime: player.currentTime,
-                                    isPlaying: player.isPlaying,
-                                    rate: player.playbackRate
-                                )
-                            }
-
-                        Button("Play Video") {
-                            videoController.loadCustomYouTubeVideo(
-                                customVideoURLInput,
-                                currentTime: player.currentTime,
-                                isPlaying: player.isPlaying,
-                                rate: player.playbackRate
-                            )
+                case .avPlayer:
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .fill(Color.black)
+                        NativeVideoLayerView(player: videoController.videoPlayer)
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        if videoController.isLoading {
+                            SurMusicBrandLoader(message: "Loading synced music video...", lightForeground: true)
+                                .padding(24)
+                                .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                         }
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(Color.appleMusicRed.gradient, in: Capsule())
-                        .contentShape(Capsule())
-                        .buttonStyle(.plain)
-                        .disabled(customVideoURLInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                    .padding(.top, 4)
-                }
-            }
+                    .frame(width: width, height: videoHeight)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .strokeBorder(.white.opacity(0.22), lineWidth: 0.9)
+                    )
 
-            // Quality & Resync Overlay Pill (Bottom-Right)
-            if let bundle = videoController.bundle, !bundle.streams.isEmpty {
-                VStack {
-                    Spacer()
-                    HStack {
-                        Spacer()
-                        HStack(spacing: 8) {
-                            Button {
-                                showCustomVideoPopover.toggle()
-                            } label: {
-                                Label("YouTube Link", systemImage: "link")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .liquidGlass(in: Capsule(), interactive: true)
-                            }
-                            .buttonStyle(.plain)
-                            .help("Play a custom YouTube video link")
-                            .popover(isPresented: $showCustomVideoPopover, arrowEdge: .top) {
-                                VStack(alignment: .leading, spacing: 10) {
-                                    Text("Play Custom YouTube Video")
-                                        .font(.caption.weight(.bold))
-                                    HStack(spacing: 8) {
-                                        TextField("https://youtube.com/watch?v=...", text: $customVideoURLInput)
-                                            .textFieldStyle(.roundedBorder)
-                                            .frame(width: 220)
-                                            .onSubmit {
-                                                showCustomVideoPopover = false
-                                                videoController.loadCustomYouTubeVideo(
-                                                    customVideoURLInput,
-                                                    currentTime: player.currentTime,
-                                                    isPlaying: player.isPlaying,
-                                                    rate: player.playbackRate
-                                                )
-                                            }
-                                        Button("Play") {
-                                            showCustomVideoPopover = false
+                case .none:
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .fill(Color.black)
+                        if videoController.isLoading {
+                            SurMusicBrandLoader(message: "Loading synced music video...", lightForeground: true)
+                                .padding(24)
+                        } else if let error = videoController.errorMessage {
+                            VStack(spacing: 12) {
+                                Image(systemName: "video.slash.fill")
+                                    .font(.system(size: 32))
+                                    .foregroundStyle(.white.opacity(0.75))
+                                Text(error)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.white.opacity(0.8))
+                                    .multilineTextAlignment(.center)
+                                    .padding(.horizontal, 24)
+                                Button {
+                                    videoController.stopAndClear()
+                                    videoController.loadIfNeeded(
+                                        for: player.currentTrack,
+                                        currentTime: player.currentTime,
+                                        isPlaying: player.isPlaying,
+                                        rate: player.playbackRate
+                                    )
+                                } label: {
+                                    Label("Retry", systemImage: "arrow.clockwise")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 7)
+                                        .liquidGlass(in: Capsule(), interactive: true)
+                                }
+                                .buttonStyle(.plain)
+
+                                HStack(spacing: 8) {
+                                    TextField("Paste YouTube link or video ID...", text: $customVideoURLInput)
+                                        .textFieldStyle(.plain)
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 7)
+                                        .background(.white.opacity(0.12), in: Capsule())
+                                        .frame(maxWidth: 260)
+                                        .onSubmit {
                                             videoController.loadCustomYouTubeVideo(
                                                 customVideoURLInput,
                                                 currentTime: player.currentTime,
@@ -549,74 +503,150 @@ struct ExpandedNowPlayingView: View {
                                                 rate: player.playbackRate
                                             )
                                         }
-                                        .buttonStyle(.borderedProminent)
-                                        .tint(Color.appleMusicRed)
-                                    }
-                                }
-                                .padding(12)
-                            }
 
-                            Button {
-                                videoController.sync(
-                                    to: player.currentTime,
-                                    isPlaying: player.isPlaying,
-                                    rate: player.playbackRate,
-                                    forceSeek: true
-                                )
-                            } label: {
-                                Label("Sync", systemImage: "arrow.triangle.2.circlepath")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .liquidGlass(in: Capsule(), interactive: true)
-                            }
-                            .buttonStyle(.plain)
-                            .help("Resync video to audio")
-
-                            Menu {
-                                ForEach(bundle.streams) { opt in
-                                    Button {
-                                        videoController.selectQuality(
-                                            opt,
-                                            at: player.currentTime,
+                                    Button("Play Video") {
+                                        videoController.loadCustomYouTubeVideo(
+                                            customVideoURLInput,
+                                            currentTime: player.currentTime,
                                             isPlaying: player.isPlaying,
                                             rate: player.playbackRate
                                         )
-                                    } label: {
-                                        HStack {
-                                            Text(opt.qualityLabel)
-                                            if opt.id == videoController.selectedStream?.id {
-                                                Image(systemName: "checkmark")
-                                            }
-                                        }
                                     }
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .background(Color.appleMusicRed.gradient, in: Capsule())
+                                    .contentShape(Capsule())
+                                    .buttonStyle(.plain)
+                                    .disabled(customVideoURLInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                                 }
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "slider.horizontal.3")
-                                        .font(.system(size: 10, weight: .bold))
-                                    Text(videoController.selectedStream?.qualityLabel ?? "Auto")
-                                        .font(.system(size: 11, weight: .semibold))
-                                }
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .liquidGlass(in: Capsule(), interactive: true)
+                                .padding(.top, 4)
                             }
-                            .menuStyle(.borderlessButton)
+                        }
+                    }
+                    .frame(width: width, height: videoHeight)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .strokeBorder(.white.opacity(0.22), lineWidth: 0.9)
+                    )
+                }
+            }
+            .shadow(color: .black.opacity(0.38), radius: 22, y: 10)
+
+            // Toolbar placed outside/below the video player so zero overlays sit on top of the player
+            if videoController.backend != .none {
+                HStack(spacing: 8) {
+                    Spacer()
+
+                    Button {
+                        showCustomVideoPopover.toggle()
+                    } label: {
+                        Label("YouTube Link", systemImage: "link")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .liquidGlass(in: Capsule(), interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Play a custom YouTube video link")
+                    .popover(isPresented: $showCustomVideoPopover, arrowEdge: .top) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Play Custom YouTube Video")
+                                .font(.caption.weight(.bold))
+                            HStack(spacing: 8) {
+                                TextField("https://youtube.com/watch?v=...", text: $customVideoURLInput)
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: 220)
+                                    .onSubmit {
+                                        showCustomVideoPopover = false
+                                        videoController.loadCustomYouTubeVideo(
+                                            customVideoURLInput,
+                                            currentTime: player.currentTime,
+                                            isPlaying: player.isPlaying,
+                                            rate: player.playbackRate
+                                        )
+                                    }
+                                Button("Play") {
+                                    showCustomVideoPopover = false
+                                    videoController.loadCustomYouTubeVideo(
+                                        customVideoURLInput,
+                                        currentTime: player.currentTime,
+                                        isPlaying: player.isPlaying,
+                                        rate: player.playbackRate
+                                    )
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(Color.appleMusicRed)
+                            }
                         }
                         .padding(12)
                     }
+
+                    Button {
+                        videoController.sync(
+                            to: player.currentTime,
+                            isPlaying: player.isPlaying,
+                            rate: player.playbackRate,
+                            forceSeek: true
+                        )
+                    } label: {
+                        Label("Sync", systemImage: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .liquidGlass(in: Capsule(), interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Resync video to audio")
+
+                    let hlsOptions = videoController.hlsStreamsForMenu
+                    if videoController.backend == .avPlayer, !hlsOptions.isEmpty {
+                        Menu {
+                            ForEach(hlsOptions) { opt in
+                                Button {
+                                    videoController.selectQuality(
+                                        opt,
+                                        at: player.currentTime,
+                                        isPlaying: player.isPlaying,
+                                        rate: player.playbackRate
+                                    )
+                                } label: {
+                                    HStack {
+                                        Text(opt.qualityLabel)
+                                        if opt.id == videoController.selectedStream?.id {
+                                            Image(systemName: "checkmark")
+                                        }
+                                    }
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "slider.horizontal.3")
+                                    .font(.system(size: 10, weight: .bold))
+                                Text(videoController.activeQualityDisplayLabel)
+                                    .font(.system(size: 11, weight: .semibold))
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .liquidGlass(in: Capsule(), interactive: true)
+                        }
+                        .menuStyle(.borderlessButton)
+                    } else {
+                        Text(videoController.activeQualityDisplayLabel)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.9))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .liquidGlass(in: Capsule())
+                    }
                 }
+                .frame(width: width)
             }
         }
-        .frame(width: width, height: height)
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(.white.opacity(0.22), lineWidth: 0.9)
-        )
-        .shadow(color: .black.opacity(0.38), radius: 22, y: 10)
     }
 
     private func modeIcon(_ mode: PanelMode) -> String {
@@ -710,7 +740,10 @@ private struct SyncedVideoClockBridge: View {
                 videoController.sync(to: newTime, isPlaying: player.isPlaying, rate: player.playbackRate)
             }
             .onChange(of: player.isPlaying) { _, playing in
-                videoController.sync(to: player.currentTime, isPlaying: playing, rate: player.playbackRate, forceSeek: true)
+                videoController.sync(to: player.currentTime, isPlaying: playing, rate: player.playbackRate)
+            }
+            .onChange(of: player.playbackRate) { _, newRate in
+                videoController.sync(to: player.currentTime, isPlaying: player.isPlaying, rate: newRate)
             }
     }
 }

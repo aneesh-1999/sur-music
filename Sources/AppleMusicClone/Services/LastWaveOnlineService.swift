@@ -1185,6 +1185,80 @@ actor LastWaveOnlineService {
         return finalBundle
     }
 
+    struct VideoResolutionTarget: Sendable {
+        let resolvedVideoId: String
+        let introOffsetSeconds: TimeInterval
+        let bundle: VideoStreamBundle?
+    }
+
+    func resolveVideoTarget(
+        videoId: String,
+        title: String,
+        artist: String
+    ) async -> VideoResolutionTarget {
+        let cacheKey = "\(videoId)|\(title.lowercased())"
+        if let cached = videoStreamCache[cacheKey], cached.expiresAt > Date().addingTimeInterval(60) {
+            return VideoResolutionTarget(
+                resolvedVideoId: cached.bundle.resolvedVideoId,
+                introOffsetSeconds: cached.bundle.introOffsetSeconds,
+                bundle: cached.bundle
+            )
+        }
+
+        if visitorData == nil {
+            await ensureConfig()
+        }
+
+        let targetVideoId: String
+        if let omvId = await findCounterpartOMV(for: videoId) {
+            targetVideoId = omvId
+        } else if let searchedId = await searchMusicVideoId(title: title, artist: artist, excluding: videoId) {
+            targetVideoId = searchedId
+        } else {
+            targetVideoId = videoId
+        }
+
+        async let primaryBundleTask = fetchVideoBundleAcrossClients(videoId: targetVideoId)
+        async let offsetTask = fetchSponsorBlockIntroOffset(videoId: targetVideoId, isCounterpart: targetVideoId != videoId)
+
+        var resolvedBundle = await primaryBundleTask
+        if resolvedBundle == nil && targetVideoId != videoId {
+            resolvedBundle = await fetchVideoBundleAcrossClients(videoId: videoId)
+        }
+        let introOffset = await offsetTask
+
+        if let rawBundle = resolvedBundle {
+            let finalBundle = VideoStreamBundle(
+                resolvedVideoId: rawBundle.resolvedVideoId,
+                streams: rawBundle.streams,
+                defaultStream: rawBundle.defaultStream,
+                masterHLSStream: rawBundle.masterHLSStream,
+                introOffsetSeconds: introOffset
+            )
+            videoStreamCache[cacheKey] = (finalBundle, Date().addingTimeInterval(1800))
+            return VideoResolutionTarget(
+                resolvedVideoId: targetVideoId,
+                introOffsetSeconds: introOffset,
+                bundle: finalBundle
+            )
+        }
+
+        return VideoResolutionTarget(
+            resolvedVideoId: targetVideoId,
+            introOffsetSeconds: introOffset,
+            bundle: nil
+        )
+    }
+
+    func resolveDirectVideoTarget(videoId: String) async -> VideoResolutionTarget {
+        let rawBundle = await fetchVideoBundleAcrossClients(videoId: videoId)
+        return VideoResolutionTarget(
+            resolvedVideoId: videoId,
+            introOffsetSeconds: 0,
+            bundle: rawBundle
+        )
+    }
+
     func resolveDirectYouTubeVideo(videoId: String) async throws -> VideoStreamBundle {
         guard let rawBundle = await fetchVideoBundleAcrossClients(videoId: videoId) else {
             throw OnlineError.noStreamFound
