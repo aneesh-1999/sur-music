@@ -1418,6 +1418,7 @@ actor LastWaveOnlineService {
         if let hlsStr = streamingData["hlsManifestUrl"] as? String,
            let hlsURL = URL(string: hlsStr) {
             let hlsOptions = await fetchHLSVariants(from: hlsURL, headers: headers, clientName: client.name)
+                .filter(\.isAVC)
             let maxHLSHeight = hlsOptions.map(\.height).max() ?? 1080
             masterHLSStream = VideoStreamOption(
                 id: 99_000,

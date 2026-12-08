@@ -17,6 +17,7 @@ final class SyncedVideoController {
     private var loadedTrackKey: String?
     private var loadTask: Task<Void, Never>?
     private var statusObserver: NSKeyValueObservation?
+    private var failedStreamIDs: Set<Int> = []
     private var isInitialSeekPending: Bool = false
     private var lastAutoSeekDate: Date = .distantPast
 
@@ -90,11 +91,17 @@ final class SyncedVideoController {
             AppPreferences.shared.preferredVideoQuality = .highest
         }
         guard selectedStream?.id != option.id else { return }
+        failedStreamIDs.removeAll()
         startStream(option, at: currentTime, isPlaying: isPlaying, rate: rate)
     }
 
     private func preferredStream(in bundle: LastWaveOnlineService.VideoStreamBundle) -> LastWaveOnlineService.VideoStreamOption {
         let pref = AppPreferences.shared.preferredVideoQuality
+        // Load the 1080p H.264 variant directly; the master playlist's ABR can sit at 240p.
+        if (pref.targetHeight ?? 2160) >= 1080,
+           let locked = bundle.streams.first(where: { $0.isHLS && $0.isAVC && $0.height == 1080 && $0.id != bundle.masterHLSStream?.id }) {
+            return locked
+        }
         guard let targetHeight = pref.targetHeight else {
             return bundle.masterHLSStream ?? bundle.streams.first ?? bundle.defaultStream
         }
@@ -156,6 +163,7 @@ final class SyncedVideoController {
         loadTask = nil
         statusObserver?.invalidate()
         statusObserver = nil
+        failedStreamIDs.removeAll()
         videoPlayer?.pause()
         videoPlayer?.replaceCurrentItem(with: nil)
         videoPlayer = nil
@@ -239,7 +247,12 @@ final class SyncedVideoController {
 
     private func nextFallbackStream(after failed: LastWaveOnlineService.VideoStreamOption) -> LastWaveOnlineService.VideoStreamOption? {
         guard let streams = bundle?.streams else { return nil }
-        let candidates = streams.filter { $0.id != failed.id }
+        // Never retry a stream that already failed, otherwise two bad streams loop forever.
+        failedStreamIDs.insert(failed.id)
+        let candidates = streams.filter { !failedStreamIDs.contains($0.id) }
+        if let master = bundle?.masterHLSStream, !failedStreamIDs.contains(master.id) {
+            return master
+        }
         // Prefer another HLS stream <= failed height, then non-360p AVC, then 360p as last fallback
         return candidates.first(where: { $0.isHLS && $0.height <= failed.height && $0.height > 360 })
             ?? candidates.first(where: { $0.height < failed.height && $0.height > 360 && $0.isAVC })
