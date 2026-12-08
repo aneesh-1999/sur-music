@@ -54,17 +54,20 @@ actor LyricsService {
         }
 
         let task = Task<LyricsResult?, Never> {
+            async let lastWaveTask = fetchLastWaveLyrics(title: cleanTitle, artist: cleanArtist, duration: duration)
             async let exactTask = fetchExact(title: cleanTitle, artist: cleanArtist, duration: duration)
             async let searchTask = fetchSearch(query: "\(cleanTitle) \(cleanArtist)")
 
-            let (exact, searched) = await (exactTask, searchTask)
+            let (lastWave, exact, searched) = await (lastWaveTask, exactTask, searchTask)
 
+            if let lastWave, lastWave.isSynced { return lastWave }
             if let exact, exact.isSynced { return exact }
             if let searched, searched.isSynced { return searched }
+            if let lastWave { return lastWave }
             if let exact { return exact }
             if let searched { return searched }
 
-            // Title-only fallback if both title+artist lookups missed
+            // Title-only fallback if all lookups missed
             return await fetchSearch(query: cleanTitle)
         }
 
@@ -76,6 +79,71 @@ actor LyricsService {
             cache[cacheKey] = result
         }
         return result
+    }
+
+    private func fetchLastWaveLyrics(title: String, artist: String, duration: TimeInterval) async -> LyricsResult? {
+        var comps = URLComponents(string: "https://clashgram.org/v1/lyrics")
+        var items = [
+            URLQueryItem(name: "title", value: title),
+            URLQueryItem(name: "artist", value: artist)
+        ]
+        if duration > 0 {
+            items.append(URLQueryItem(name: "duration", value: String(Int(duration.rounded()))))
+        }
+        comps?.queryItems = items
+        guard let url = comps?.url else { return nil }
+
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 7
+        req.setValue("SurMusic/1.2.0 (https://github.com/aneesh-1999/sur-music)", forHTTPHeaderField: "User-Agent")
+
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rawLines = json["lines"] as? [[String: Any]],
+              !rawLines.isEmpty
+        else { return nil }
+
+        let syncType = (json["syncType"] as? String ?? "").lowercased()
+        let isSynced = syncType == "word" || syncType == "line" || rawLines.contains { $0["start"] != nil }
+
+        var parsedLines: [LyricLine] = []
+        for (idx, item) in rawLines.enumerated() {
+            let text = (item["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            let startMs = (item["start"] as? Double) ?? (item["start"] as? Int).map(Double.init)
+            let endMs = (item["end"] as? Double) ?? (item["end"] as? Int).map(Double.init)
+            let lineTime = startMs.map { $0 / 1000.0 }
+            let lineEnd = endMs.map { $0 / 1000.0 }
+
+            var words: [LyricWord] = []
+            if let rawWords = item["words"] as? [[String: Any]], !rawWords.isEmpty {
+                for (wIdx, w) in rawWords.enumerated() {
+                    let wText = (w["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !wText.isEmpty else { continue }
+                    let wStartMs = (w["start"] as? Double) ?? (w["start"] as? Int).map(Double.init) ?? startMs ?? 0
+                    let nextStartMs: Double? = (wIdx + 1 < rawWords.count)
+                        ? ((rawWords[wIdx + 1]["start"] as? Double) ?? (rawWords[wIdx + 1]["start"] as? Int).map(Double.init))
+                        : endMs
+                    let wEndMs = (w["end"] as? Double) ?? (w["end"] as? Int).map(Double.init) ?? nextStartMs ?? (wStartMs + 400)
+                    words.append(LyricWord(
+                        id: wIdx,
+                        time: wStartMs / 1000.0,
+                        endTime: max((wStartMs + 50) / 1000.0, wEndMs / 1000.0),
+                        text: wText
+                    ))
+                }
+            } else if let lineTime {
+                let dur = max(0.8, (lineEnd ?? (lineTime + 3.0)) - lineTime)
+                words = buildInterpolatedWords(text: text, start: lineTime, duration: dur)
+            }
+
+            parsedLines.append(LyricLine(id: idx, time: lineTime, text: text, words: words))
+        }
+
+        guard !parsedLines.isEmpty else { return nil }
+        return LyricsResult(lines: parsedLines, isSynced: isSynced, source: "LastWave Lyrics")
     }
 
     private func fetchExact(title: String, artist: String, duration: TimeInterval) async -> LyricsResult? {
@@ -323,7 +391,7 @@ actor LyricsService {
         let nonEmpty = lines.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         var output: [Int: String] = [:]
 
-        let chunkSize = 25
+        let chunkSize = 20
         var start = 0
         while start < nonEmpty.count {
             let end = min(start + chunkSize, nonEmpty.count)
@@ -331,10 +399,32 @@ actor LyricsService {
             let joined = chunk.map(\.text).joined(separator: "\n")
             if let translatedText = await requestTranslation(text: joined, targetLanguage: lang) {
                 let parts = translatedText.components(separatedBy: "\n")
-                for (idx, line) in chunk.enumerated() where idx < parts.count {
-                    let t = parts[idx].trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !t.isEmpty && t.caseInsensitiveCompare(line.text) != .orderedSame {
-                        output[line.id] = t
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                if parts.count == chunk.count {
+                    for (idx, line) in chunk.enumerated() {
+                        let t = parts[idx]
+                        if t.caseInsensitiveCompare(line.text) != .orderedSame {
+                            output[line.id] = t
+                        }
+                    }
+                } else {
+                    // Line-count mismatch: translate lines individually in parallel for exact alignment
+                    await withTaskGroup(of: (Int, String?).self) { group in
+                        for line in chunk {
+                            group.addTask {
+                                let t = await self.requestTranslation(text: line.text, targetLanguage: lang)?
+                                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                                return (line.id, t)
+                            }
+                        }
+                        for await (lineID, translated) in group {
+                            if let t = translated, !t.isEmpty,
+                               let orig = chunk.first(where: { $0.id == lineID })?.text,
+                               t.caseInsensitiveCompare(orig) != .orderedSame {
+                                output[lineID] = t
+                            }
+                        }
                     }
                 }
             }
@@ -348,6 +438,13 @@ actor LyricsService {
     }
 
     private func requestTranslation(text: String, targetLanguage: String) async -> String? {
+        if let primary = await requestGoogleTranslateSingle(text: text, targetLanguage: targetLanguage) {
+            return primary
+        }
+        return await requestGoogleTranslateClients5(text: text, targetLanguage: targetLanguage)
+    }
+
+    private func requestGoogleTranslateSingle(text: String, targetLanguage: String) async -> String? {
         var comps = URLComponents(string: "https://translate.googleapis.com/translate_a/single")
         comps?.queryItems = [
             URLQueryItem(name: "client", value: "gtx"),
@@ -375,5 +472,33 @@ actor LyricsService {
             }
         }
         return combined.isEmpty ? nil : combined
+    }
+
+    private func requestGoogleTranslateClients5(text: String, targetLanguage: String) async -> String? {
+        var comps = URLComponents(string: "https://clients5.google.com/translate_a/t")
+        comps?.queryItems = [
+            URLQueryItem(name: "client", value: "dict-chrome-ex"),
+            URLQueryItem(name: "sl", value: "auto"),
+            URLQueryItem(name: "tl", value: targetLanguage),
+            URLQueryItem(name: "q", value: text)
+        ]
+        guard let url = comps?.url else { return nil }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 10
+        req.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [Any]
+        else { return nil }
+
+        if let firstArr = root.first as? [Any], let translated = firstArr.first as? String, !translated.isEmpty {
+            return translated
+        }
+        if let direct = root.first as? String, !direct.isEmpty {
+            return direct
+        }
+        return nil
     }
 }

@@ -46,6 +46,7 @@ struct ContentView: View {
                 if !isSidebarCollapsed {
                     modernSidebar
                         .frame(width: 236)
+                        .zIndex(10)
                         .transition(.move(edge: .leading).combined(with: .opacity))
 
                     Divider().opacity(0.35)
@@ -181,6 +182,9 @@ struct ContentView: View {
             handleFileDrop(providers)
         }
         .onAppear {
+            Task.detached(priority: .utility) {
+                await LastWaveOnlineService.shared.prewarm()
+            }
             AppUpdaterService.shared.checkForUpdatesOnLaunch()
             if let lastTrack = library.recentlyPlayed.first {
                 player.restoreLastPlayedTrack(lastTrack)
@@ -280,6 +284,7 @@ struct ContentView: View {
                         .font(.system(size: 12, weight: .semibold))
                         .frame(width: 26, height: 26)
                         .liquidGlass(in: Circle(), interactive: true)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .help("Collapse Sidebar (⌘\\)")

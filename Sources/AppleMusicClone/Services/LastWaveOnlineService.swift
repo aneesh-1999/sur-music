@@ -169,6 +169,10 @@ actor LastWaveOnlineService {
 
     // MARK: - Config
 
+    func prewarm() async {
+        await ensureConfig()
+    }
+
     private func ensureConfig(force: Bool = false) async {
         guard force || !configFetched else { return }
         configFetched = true

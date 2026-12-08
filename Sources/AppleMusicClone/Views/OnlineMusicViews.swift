@@ -1029,6 +1029,8 @@ struct OnlineBrowseView: View {
                 endPoint: .bottomTrailing
             )
         }
+        .clipped()
+        .allowsHitTesting(false)
         .animation(.easeInOut(duration: 0.65), value: seedTrack?.id)
     }
 

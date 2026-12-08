@@ -367,6 +367,32 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
         pendingResumeTrackKey = AppPreferences.shared.playbackKey(for: track)
         isPlaying = false
         updateNowPlayingInfo()
+
+        // Pre-warm restored online track's stream in background so pressing Play/Spacebar is instant
+        if track.isOnline, let videoId = track.videoId, !track.isDownloaded {
+            let preferSaavn = AppPreferences.shared.jiosaavnEnabled
+            Task(priority: .utility) { [weak self] in
+                guard let self else { return }
+                if let resolved = try? await LastWaveOnlineService.shared.resolveStream(
+                    videoId: videoId,
+                    title: track.title,
+                    artist: track.artist,
+                    album: track.album,
+                    duration: track.duration,
+                    preferJioSaavn: preferSaavn
+                ) {
+                    let asset = AVURLAsset(url: resolved.url, options: ["AVURLAssetHTTPHeaderFieldsKey": resolved.headers])
+                    _ = try? await asset.load(.isPlayable)
+                    let item = AVPlayerItem(asset: asset)
+                    item.preferredForwardBufferDuration = 2.5
+                    item.audioMix = await EqualizerEngine.shared.makeAudioMix(for: asset)
+                    let qLabel = self.qualityLabel(for: resolved.url, track: track, localURL: nil)
+                    if self.currentTrack?.id == track.id, self.avPlayer == nil, self.preloadedItems[videoId] == nil {
+                        self.preloadedItems[videoId] = (item, track.duration, qLabel)
+                    }
+                }
+            }
+        }
     }
 
     func togglePlayPause() {

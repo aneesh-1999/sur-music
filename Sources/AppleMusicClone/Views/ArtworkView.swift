@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import ImageIO
 
 extension Color {
     /// Sur Music signature accent color (defaults to Electric Violet #7C5CFF, customizable in Settings).
@@ -116,10 +117,20 @@ final class ArtworkImageCache {
             guard let (data, _) = try? await session.data(for: request) else {
                 return nil
             }
-            // Decode off the main actor for silky-smooth scrolling
+            // Decode & downsample off the main actor for silky-smooth scrolling and lower memory use
             let decoded = await Task.detached(priority: .utility) { () -> NSImage? in
-                guard let img = NSImage(data: data) else { return nil }
-                return img
+                if let src = CGImageSourceCreateWithData(data as CFData, nil) {
+                    let opts: [CFString: Any] = [
+                        kCGImageSourceCreateThumbnailFromImageAlways: true,
+                        kCGImageSourceCreateThumbnailWithTransform: true,
+                        kCGImageSourceShouldCacheImmediately: true,
+                        kCGImageSourceThumbnailMaxPixelSize: 640
+                    ]
+                    if let cgImg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) {
+                        return NSImage(cgImage: cgImg, size: NSSize(width: cgImg.width, height: cgImg.height))
+                    }
+                }
+                return NSImage(data: data)
             }.value
             return decoded
         }

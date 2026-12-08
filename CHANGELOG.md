@@ -2,7 +2,15 @@
 
 All notable releases of **Sur Music** for macOS are documented in this file.
 
-## v1.2.0 — Latest
+## v1.3.0 — Latest
+
+- **Hybrid 1080p–4K Synced Music Video**: Plays native H.264 HLS (`AVPlayer`) when available, switches seamlessly to a clean, muted, clock-synced YouTube IFrame `WKWebView` (`1080p` / `1440p` / `4K` with controls hidden & mouse pass-through), supports pasting any custom YouTube video link, and falls back to `360p` if embeds are restricted.
+- **LastWave Word-Synced Lyrics, Romanization & Translation**: Integrates LastWave's word-level karaoke timestamps alongside LRCLIB, Apple Music-style upper-middle centering with gentle depth-of-field blur, offline Romanization (`Aa`), and multi-fallback Lyrics Translation.
+- **Parallel Stream Racing & Startup Optimization**: Races 320k AAC and YouTube streams in parallel (~1s preference + miss cache), pre-warms client config and resumed tracks on launch, and downsamples artwork off the main thread with `ImageIO`.
+- **macOS 26+ Native Liquid Glass, UI Zoom & Mini-Player Layouts**: Uses native SwiftUI `.glassEffect` on macOS 26+, adds an artwork-tinted Home backdrop, UI scaling (`85%`–`125%`), and switchable Mini-Player modes (`Full Bar`, `Compact`, `Artwork`).
+- **Audio DSP, Discord Rich Presence & Account Sync**: Peak-safe Loudness Normalization, Skip Silence, Discord Rich Presence (`Sur Music`), and YouTube Music / Spotify account login & library sync.
+
+## v1.2.0
 
 - **320k High-Quality Audio Streaming**: Added 320kbps AAC/M4A streaming with strict title & artist match verification and automatic YouTube Music fallback when a track doesn't match.
 - **Floating Mini-Player Quality Badge**: Displays live stream quality (`320k`, `160k`, `AAC`) cleanly in the floating mini-player bar.
