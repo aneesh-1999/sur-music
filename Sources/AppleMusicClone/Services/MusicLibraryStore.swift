@@ -351,6 +351,12 @@ final class MusicLibraryStore {
     func toggleFavorite(trackID: UUID) {
         guard let idx = tracks.firstIndex(where: { $0.id == trackID }) else { return }
         tracks[idx].isFavorite.toggle()
+        let isFav = tracks[idx].isFavorite
+        if let videoId = tracks[idx].videoId {
+            Task {
+                await AccountSyncService.shared.setYouTubeMusicLike(videoId: videoId, liked: isFav)
+            }
+        }
         save()
     }
 

@@ -24,6 +24,8 @@ struct OnlineBrowseView: View {
     @State private var searchSongs: [Track] = []
     @State private var isSearchingHome = false
     @State private var searchDebounceTask: Task<Void, Never>?
+    @State private var activeHomeSearchTask: Task<Void, Never>?
+    @State private var homeSearchRequestID: Int = 0
     @State private var voiceRecognizer = VoiceSearchRecognizer()
     @State private var selectedMood: String = "All"
     @State private var moodTracks: [Track] = []
@@ -77,10 +79,13 @@ struct OnlineBrowseView: View {
                         focusRequestID: $homeSearchFocusID,
                         onSubmit: {
                             searchDebounceTask?.cancel()
-                            Task { await performHomeSearch(recordHistory: true) }
+                            activeHomeSearchTask?.cancel()
+                            activeHomeSearchTask = Task { await performHomeSearch(recordHistory: true) }
                         },
                         onClear: {
                             searchDebounceTask?.cancel()
+                            activeHomeSearchTask?.cancel()
+                            homeSearchRequestID &+= 1
                             homeQuery = ""
                             searchArtists = []
                             searchSongs = []
@@ -90,17 +95,22 @@ struct OnlineBrowseView: View {
                     .frame(maxWidth: 360)
                     .onChange(of: homeQuery) { _, newValue in
                         searchDebounceTask?.cancel()
+                        activeHomeSearchTask?.cancel()
                         let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
                         if trimmed.isEmpty {
+                            homeSearchRequestID &+= 1
                             searchArtists = []
                             searchSongs = []
                             isSearchingHome = false
                             return
                         }
+                        isSearchingHome = true
                         searchDebounceTask = Task {
-                            try? await Task.sleep(nanoseconds: 350_000_000)
+                            try? await Task.sleep(nanoseconds: 280_000_000)
                             guard !Task.isCancelled else { return }
-                            await performHomeSearch(recordHistory: false)
+                            activeHomeSearchTask = Task {
+                                await performHomeSearch(recordHistory: false)
+                            }
                         }
                     }
 
@@ -1060,16 +1070,27 @@ struct OnlineBrowseView: View {
 
     private func performHomeSearch(recordHistory: Bool) async {
         let trimmed = homeQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else {
+            isSearchingHome = false
+            return
+        }
+        homeSearchRequestID &+= 1
+        let requestID = homeSearchRequestID
         if recordHistory {
             library.recordSearch(trimmed)
         }
         isSearchingHome = true
-        if let unified = try? await LastWaveOnlineService.shared.searchAll(query: trimmed) {
+        do {
+            let unified = try await LastWaveOnlineService.shared.searchAll(query: trimmed)
+            guard !Task.isCancelled, requestID == homeSearchRequestID else { return }
             searchArtists = unified.artists
             searchSongs = unified.songs
+            isSearchingHome = false
+        } catch {
+            guard requestID == homeSearchRequestID else { return }
+            if error is CancellationError || (error as NSError).code == NSURLErrorCancelled { return }
+            isSearchingHome = false
         }
-        isSearchingHome = false
     }
 }
 
@@ -1435,6 +1456,8 @@ struct OnlineSearchView: View {
     @State private var isSearching = false
     @State private var errorMessage: String?
     @State private var searchDebounceTask: Task<Void, Never>?
+    @State private var activeSearchTask: Task<Void, Never>?
+    @State private var searchRequestID: Int = 0
     @State private var voiceRecognizer = VoiceSearchRecognizer()
     @State private var selectedMood: String = "All"
     @State private var moodTracks: [Track] = []
@@ -1469,10 +1492,13 @@ struct OnlineSearchView: View {
                     focusRequestID: $searchFocusID,
                     onSubmit: {
                         searchDebounceTask?.cancel()
-                        Task { await performSearch(recordHistory: true) }
+                        activeSearchTask?.cancel()
+                        activeSearchTask = Task { await performSearch(recordHistory: true) }
                     },
                     onClear: {
                         searchDebounceTask?.cancel()
+                        activeSearchTask?.cancel()
+                        searchRequestID &+= 1
                         query = ""
                         artists = []
                         results = []
@@ -1485,9 +1511,11 @@ struct OnlineSearchView: View {
                 )
                 .onChange(of: query) { _, newValue in
                     searchDebounceTask?.cancel()
+                    activeSearchTask?.cancel()
                     let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
                     library.lastSearchQuery = newValue
                     if trimmed.isEmpty {
+                        searchRequestID &+= 1
                         artists = []
                         results = []
                         library.lastSearchArtists = []
@@ -1496,10 +1524,14 @@ struct OnlineSearchView: View {
                         isSearching = false
                         return
                     }
+                    isSearching = true
+                    errorMessage = nil
                     searchDebounceTask = Task {
-                        try? await Task.sleep(nanoseconds: 380_000_000)
+                        try? await Task.sleep(nanoseconds: 280_000_000)
                         guard !Task.isCancelled else { return }
-                        await performSearch(recordHistory: false)
+                        activeSearchTask = Task {
+                            await performSearch(recordHistory: false)
+                        }
                     }
                 }
 
@@ -1856,7 +1888,12 @@ struct OnlineSearchView: View {
 
     private func performSearch(recordHistory: Bool = false) async {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else {
+            isSearching = false
+            return
+        }
+        searchRequestID &+= 1
+        let requestID = searchRequestID
         if recordHistory {
             library.recordSearch(trimmed)
         }
@@ -1864,15 +1901,19 @@ struct OnlineSearchView: View {
         errorMessage = nil
         do {
             let unified = try await LastWaveOnlineService.shared.searchAll(query: trimmed)
+            guard !Task.isCancelled, requestID == searchRequestID else { return }
             artists = unified.artists
             results = unified.songs
             library.lastSearchQuery = query
             library.lastSearchArtists = unified.artists
             library.lastSearchSongs = unified.songs
+            isSearching = false
         } catch {
+            guard requestID == searchRequestID else { return }
+            if error is CancellationError || (error as NSError).code == NSURLErrorCancelled { return }
             errorMessage = error.localizedDescription
+            isSearching = false
         }
-        isSearching = false
     }
 }
 

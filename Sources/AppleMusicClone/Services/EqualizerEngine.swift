@@ -132,8 +132,14 @@ final class EqualizerEngine {
         syncLocalEQ(eq)
     }
 
+    var normalizeEnabled: Bool = AppPreferences.shared.normalizeVolume {
+        didSet {
+            pushToSharedDSP()
+        }
+    }
+
     private func pushToSharedDSP() {
-        sharedDSP.update(enabled: isEnabled, gains: bandGains)
+        sharedDSP.update(enabled: isEnabled, normalizeEnabled: normalizeEnabled, gains: bandGains)
         if let eq = attachedLocalEQ {
             syncLocalEQ(eq)
         }
@@ -221,20 +227,36 @@ final class EqualizerEngine {
 final class SharedEQDSPState: @unchecked Sendable {
     private let lock = NSLock()
     private var _enabled: Bool = false
+    private var _normalizeEnabled: Bool = true
     private var _gains: [Float] = Array(repeating: 0, count: 10)
     private var _version: UInt64 = 0
+    private var _lastPeakAmplitude: Float = 1.0
 
-    func update(enabled: Bool, gains: [Float]) {
+    func update(enabled: Bool, normalizeEnabled: Bool, gains: [Float]) {
         lock.lock()
         _enabled = enabled
+        _normalizeEnabled = normalizeEnabled
         _gains = gains
         _version &+= 1
         lock.unlock()
     }
 
-    func snapshot() -> (enabled: Bool, gains: [Float], version: UInt64) {
+    func updatePeakAmplitude(_ peak: Float) {
         lock.lock()
-        let result = (_enabled, _gains, _version)
+        _lastPeakAmplitude = peak
+        lock.unlock()
+    }
+
+    var lastPeakAmplitude: Float {
+        lock.lock()
+        let v = _lastPeakAmplitude
+        lock.unlock()
+        return v
+    }
+
+    func snapshot() -> (enabled: Bool, normalizeEnabled: Bool, gains: [Float], version: UInt64) {
+        lock.lock()
+        let result = (_enabled, _normalizeEnabled, _gains, _version)
         lock.unlock()
         return result
     }
@@ -245,6 +267,9 @@ private final class TapContext {
     private var sampleRate: Double = 44_100
     private var lastVersion: UInt64 = .max
     private var isEnabled: Bool = false
+    private var normalizeEnabled: Bool = true
+    private var rmsEnvelope: Double = 0.16
+    private var normGain: Double = 1.0
 
     // 10 bands × 2 channels (L/R)
     private var b0 = [Double](repeating: 1, count: 10)
@@ -278,45 +303,87 @@ private final class TapContext {
         if snap.version != lastVersion {
             lastVersion = snap.version
             isEnabled = snap.enabled
+            normalizeEnabled = snap.normalizeEnabled
             recomputeCoefficients(gains: snap.gains)
         }
 
-        guard isEnabled else { return }
-
         let abl = UnsafeMutableAudioBufferListPointer(bufferList)
+        var peak: Float = 0
+        var sumSq: Double = 0
+        var sampleCount: Int = 0
+
         for (channelIdx, audioBuffer) in abl.enumerated() {
             guard let rawData = audioBuffer.mData else { continue }
             let floatPtr = rawData.assumingMemoryBound(to: Float.self)
             let channels = Int(audioBuffer.mNumberChannels)
 
             if channels == 1 {
-                let isRight = channelIdx == 1
-                if isRight {
-                    filterMono(samples: floatPtr, count: frameCount, z1: &z1R, z2: &z2R)
-                } else {
-                    filterMono(samples: floatPtr, count: frameCount, z1: &z1L, z2: &z2L)
+                if isEnabled {
+                    let isRight = channelIdx == 1
+                    if isRight {
+                        filterMono(samples: floatPtr, count: frameCount, z1: &z1R, z2: &z2R)
+                    } else {
+                        filterMono(samples: floatPtr, count: frameCount, z1: &z1L, z2: &z2L)
+                    }
                 }
+                for frame in 0..<frameCount {
+                    let s = floatPtr[frame]
+                    peak = max(peak, abs(s))
+                    sumSq += Double(s * s)
+                }
+                sampleCount += frameCount
             } else if channels >= 2 {
                 // Interleaved stereo
                 for frame in 0..<frameCount {
                     var xL = Double(floatPtr[frame * channels])
                     var xR = Double(floatPtr[frame * channels + 1])
 
-                    for band in 0..<10 {
-                        let yL = b0[band] * xL + z1L[band]
-                        z1L[band] = b1[band] * xL - a1[band] * yL + z2L[band]
-                        z2L[band] = b2[band] * xL - a2[band] * yL
-                        xL = yL
+                    if isEnabled {
+                        for band in 0..<10 {
+                            let yL = b0[band] * xL + z1L[band]
+                            z1L[band] = b1[band] * xL - a1[band] * yL + z2L[band]
+                            z2L[band] = b2[band] * xL - a2[band] * yL
+                            xL = yL
 
-                        let yR = b0[band] * xR + z1R[band]
-                        z1R[band] = b1[band] * xR - a1[band] * yR + z2R[band]
-                        z2R[band] = b2[band] * xR - a2[band] * yR
-                        xR = yR
+                            let yR = b0[band] * xR + z1R[band]
+                            z1R[band] = b1[band] * xR - a1[band] * yR + z2R[band]
+                            z2R[band] = b2[band] * xR - a2[band] * yR
+                            xR = yR
+                        }
+                        floatPtr[frame * channels] = Float(min(max(xL, -0.99), 0.99))
+                        floatPtr[frame * channels + 1] = Float(min(max(xR, -0.99), 0.99))
                     }
 
-                    floatPtr[frame * channels] = Float(min(max(xL, -0.99), 0.99))
-                    floatPtr[frame * channels + 1] = Float(min(max(xR, -0.99), 0.99))
+                    peak = max(peak, max(abs(Float(xL)), abs(Float(xR))))
+                    sumSq += xL * xL + xR * xR
                 }
+                sampleCount += frameCount * 2
+            }
+        }
+
+        dsp.updatePeakAmplitude(peak)
+
+        // Real-time peak-safe loudness normalization (zero clipping, zero waveshaping distortion)
+        guard normalizeEnabled, sampleCount > 0 else { return }
+        let blockRMS = sqrt(sumSq / Double(sampleCount))
+        if blockRMS > 0.002 {
+            let alpha = blockRMS > rmsEnvelope ? 0.08 : 0.012
+            rmsEnvelope = rmsEnvelope * (1.0 - alpha) + blockRMS * alpha
+            let targetGain = min(max(0.14 / max(rmsEnvelope, 0.04), 0.55), 1.35)
+            normGain = normGain * 0.92 + targetGain * 0.08
+        }
+
+        // Prevent peaks from ever exceeding 0.96 so audio stays 100% clean
+        let peakSafeGain = peak > 0.001 ? min(normGain, 0.96 / Double(peak)) : normGain
+        guard abs(peakSafeGain - 1.0) > 0.01 else { return }
+
+        let gainFloat = Float(peakSafeGain)
+        for audioBuffer in abl {
+            guard let rawData = audioBuffer.mData else { continue }
+            let floatPtr = rawData.assumingMemoryBound(to: Float.self)
+            let total = frameCount * Int(audioBuffer.mNumberChannels)
+            for i in 0..<total {
+                floatPtr[i] *= gainFloat
             }
         }
     }

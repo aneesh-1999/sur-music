@@ -391,11 +391,19 @@ struct LiquidSearchBar: View {
             Button {
                 focusRequestID &+= 1
             } label: {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 20, height: 24)
-                    .contentShape(Rectangle())
+                Group {
+                    if isSearching {
+                        ProgressView()
+                            .controlSize(.small)
+                            .scaleEffect(0.75)
+                    } else {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 20, height: 24)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
@@ -472,13 +480,14 @@ struct LiquidSearchBar: View {
                         .padding(.vertical, 6)
                         .background(
                             Capsule()
-                                .fill(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSearching
+                                .fill(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                       ? Color.gray.opacity(0.35)
                                       : Color.appleMusicRed)
                         )
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSearching)
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .padding(.horizontal, 14)

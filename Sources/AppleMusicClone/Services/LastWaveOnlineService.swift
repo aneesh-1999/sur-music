@@ -1123,12 +1123,15 @@ actor LastWaveOnlineService {
         let url: URL
         let headers: [String: String]
         let isAVC: Bool
+        let clientName: String
+        let isHLS: Bool
     }
 
     struct VideoStreamBundle: Sendable {
         let resolvedVideoId: String
         let streams: [VideoStreamOption]
         let defaultStream: VideoStreamOption
+        let masterHLSStream: VideoStreamOption?
         let introOffsetSeconds: TimeInterval
     }
 
@@ -1159,10 +1162,14 @@ actor LastWaveOnlineService {
             targetVideoId = videoId
         }
 
-        async let bundleTask = fetchVideoBundleAcrossClients(videoId: targetVideoId)
+        async let primaryBundleTask = fetchVideoBundleAcrossClients(videoId: targetVideoId)
         async let offsetTask = fetchSponsorBlockIntroOffset(videoId: targetVideoId, isCounterpart: targetVideoId != videoId)
 
-        guard let rawBundle = await bundleTask else {
+        var resolvedBundle = await primaryBundleTask
+        if resolvedBundle == nil && targetVideoId != videoId {
+            resolvedBundle = await fetchVideoBundleAcrossClients(videoId: videoId)
+        }
+        guard let rawBundle = resolvedBundle else {
             throw OnlineError.noStreamFound
         }
         let introOffset = await offsetTask
@@ -1171,10 +1178,18 @@ actor LastWaveOnlineService {
             resolvedVideoId: rawBundle.resolvedVideoId,
             streams: rawBundle.streams,
             defaultStream: rawBundle.defaultStream,
+            masterHLSStream: rawBundle.masterHLSStream,
             introOffsetSeconds: introOffset
         )
         videoStreamCache[cacheKey] = (finalBundle, Date().addingTimeInterval(1800))
         return finalBundle
+    }
+
+    func resolveDirectYouTubeVideo(videoId: String) async throws -> VideoStreamBundle {
+        guard let rawBundle = await fetchVideoBundleAcrossClients(videoId: videoId) else {
+            throw OnlineError.noStreamFound
+        }
+        return rawBundle
     }
 
     /// Tier 1: Inspects InnerTube /next to find the linked Official Music Video (MUSIC_VIDEO_TYPE_OMV)
@@ -1306,12 +1321,45 @@ actor LastWaveOnlineService {
             return collected
         }
 
-        return bundles.max { lhs, rhs in
-            let lMax = lhs.streams.first?.height ?? 0
-            let rMax = rhs.streams.first?.height ?? 0
-            if lMax != rMax { return lMax < rMax }
-            return lhs.streams.count < rhs.streams.count
+        var mergedByHeight: [Int: VideoStreamOption] = [:]
+        var masterHLS: VideoStreamOption?
+        for bundle in bundles {
+            if masterHLS == nil, let m = bundle.masterHLSStream {
+                masterHLS = m
+            }
+            for opt in bundle.streams {
+                if let existing = mergedByHeight[opt.height] {
+                    // Prefer HLS or AVC with higher bitrate
+                    if (opt.isHLS && !existing.isHLS)
+                        || (opt.isHLS == existing.isHLS && opt.isAVC && !existing.isAVC)
+                        || (opt.isHLS == existing.isHLS && opt.isAVC == existing.isAVC && opt.bitrate > existing.bitrate) {
+                        mergedByHeight[opt.height] = opt
+                    }
+                } else {
+                    mergedByHeight[opt.height] = opt
+                }
+            }
         }
+
+        var sorted = mergedByHeight.values.sorted { $0.height > $1.height }
+        if let masterHLS {
+            sorted.insert(masterHLS, at: 0)
+        }
+        guard !sorted.isEmpty else { return nil }
+
+        let defaultStream = masterHLS
+            ?? sorted.first(where: { $0.height == 1080 })
+            ?? sorted.first(where: { $0.height == 720 })
+            ?? sorted.first(where: { $0.height <= 1080 })
+            ?? sorted.first!
+
+        return VideoStreamBundle(
+            resolvedVideoId: videoId,
+            streams: sorted,
+            defaultStream: defaultStream,
+            masterHLSStream: masterHLS,
+            introOffsetSeconds: 0
+        )
     }
 
     private func fetchVideoCandidate(videoId: String, client: PlayerClient) async throws -> VideoStreamBundle {
@@ -1326,10 +1374,7 @@ actor LastWaveOnlineService {
         let formats = (streamingData["formats"] as? [[String: Any]]) ?? []
         let allFormats = adaptive + formats
 
-        var headers: [String: String] = ["User-Agent": client.userAgent]
-        if let visitorData, !visitorData.isEmpty {
-            headers["X-Goog-Visitor-Id"] = visitorData
-        }
+        let headers: [String: String] = ["User-Agent": client.userAgent]
 
         var byHeight: [Int: VideoStreamOption] = [:]
         for fmt in allFormats {
@@ -1337,53 +1382,72 @@ actor LastWaveOnlineService {
             guard mime.contains("video/mp4") || mime.contains("video/"),
                   let urlStr = fmt["url"] as? String,
                   let url = URL(string: urlStr),
-                  let height = fmt["height"] as? Int, height > 0 else {
+                  let rawHeight = fmt["height"] as? Int, rawHeight > 0 else {
                 continue
             }
-            let isAVC = mime.contains("avc1") || mime.contains("mp4")
-            // Only keep AVC/MP4 streams so macOS AVPlayerLayer uses hardware VideoToolbox decoding
-            guard isAVC else { continue }
+            let isAVCOrMP4 = mime.contains("avc1") || mime.contains("mp4") || mime.contains("av01")
+            guard isAVCOrMP4 else { continue }
 
+            let width = fmt["width"] as? Int
+            let tierHeight = Self.effectiveTierHeight(width: width, height: rawHeight)
             let bitrate = fmt["bitrate"] as? Int ?? 0
-            let itag = fmt["itag"] as? Int ?? height
+            let itag = fmt["itag"] as? Int ?? tierHeight
             let option = VideoStreamOption(
                 id: itag,
-                qualityLabel: Self.videoQualityLabel(for: height),
-                height: height,
+                qualityLabel: Self.videoQualityLabel(for: tierHeight),
+                height: tierHeight,
                 bitrate: bitrate,
                 url: url,
                 headers: headers,
-                isAVC: mime.contains("avc1")
+                isAVC: mime.contains("avc1"),
+                clientName: client.name,
+                isHLS: false
             )
 
-            if let existing = byHeight[height] {
+            if let existing = byHeight[tierHeight] {
                 if (option.isAVC && !existing.isAVC) || (option.isAVC == existing.isAVC && option.bitrate > existing.bitrate) {
-                    byHeight[height] = option
+                    byHeight[tierHeight] = option
                 }
             } else {
-                byHeight[height] = option
+                byHeight[tierHeight] = option
             }
         }
 
-        // If adaptiveFormats only yielded <= 480p (e.g. progressive itag 18 360p) and an HLS manifest is present,
-        // parse the HLS master playlist to extract locked 720p / 1080p / 1440p / 2160p variants!
-        let maxDirectHeight = byHeight.keys.max() ?? 0
-        if maxDirectHeight < 720,
-           let hlsStr = streamingData["hlsManifestUrl"] as? String,
+        // Always inspect hlsManifestUrl when present (never skip just because adaptiveFormats has >=1080p)
+        var masterHLSStream: VideoStreamOption?
+        if let hlsStr = streamingData["hlsManifestUrl"] as? String,
            let hlsURL = URL(string: hlsStr) {
-            let hlsOptions = await fetchHLSVariants(from: hlsURL, headers: headers)
-            for opt in hlsOptions where byHeight[opt.height] == nil {
-                byHeight[opt.height] = opt
+            let hlsOptions = await fetchHLSVariants(from: hlsURL, headers: headers, clientName: client.name)
+            let maxHLSHeight = hlsOptions.map(\.height).max() ?? 1080
+            masterHLSStream = VideoStreamOption(
+                id: 99_000,
+                qualityLabel: "HLS Auto (\(Self.videoQualityLabel(for: maxHLSHeight)))",
+                height: maxHLSHeight,
+                bitrate: hlsOptions.map(\.bitrate).max() ?? 4_500_000,
+                url: hlsURL,
+                headers: headers,
+                isAVC: true,
+                clientName: client.name,
+                isHLS: true
+            )
+            for opt in hlsOptions {
+                if let existing = byHeight[opt.height] {
+                    if opt.isAVC || !existing.isAVC {
+                        byHeight[opt.height] = opt
+                    }
+                } else {
+                    byHeight[opt.height] = opt
+                }
             }
         }
 
         let sorted = byHeight.values.sorted { $0.height > $1.height }
-        guard !sorted.isEmpty else {
+        guard !sorted.isEmpty || masterHLSStream != nil else {
             throw OnlineError.noStreamFound
         }
 
-        // Default to crisp 1080p or 720p for instant, zero-lag hardware decoding
-        let defaultStream = sorted.first(where: { $0.height == 1080 })
+        let defaultStream = masterHLSStream
+            ?? sorted.first(where: { $0.height == 1080 })
             ?? sorted.first(where: { $0.height == 720 })
             ?? sorted.first(where: { $0.height <= 1080 })
             ?? sorted.first!
@@ -1392,11 +1456,12 @@ actor LastWaveOnlineService {
             resolvedVideoId: videoId,
             streams: sorted,
             defaultStream: defaultStream,
+            masterHLSStream: masterHLSStream,
             introOffsetSeconds: 0
         )
     }
 
-    private func fetchHLSVariants(from masterURL: URL, headers: [String: String]) async -> [VideoStreamOption] {
+    private func fetchHLSVariants(from masterURL: URL, headers: [String: String], clientName: String) async -> [VideoStreamOption] {
         var req = URLRequest(url: masterURL)
         req.timeoutInterval = 6
         for (k, v) in headers {
@@ -1411,6 +1476,7 @@ actor LastWaveOnlineService {
 
         var options: [Int: VideoStreamOption] = [:]
         let lines = text.components(separatedBy: .newlines)
+        var pendingWidth: Int?
         var pendingHeight: Int?
         var pendingBitrate: Int = 0
         var pendingAVC: Bool = false
@@ -1418,14 +1484,17 @@ actor LastWaveOnlineService {
         for rawLine in lines {
             let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
             if line.hasPrefix("#EXT-X-STREAM-INF:") {
+                pendingWidth = nil
                 pendingHeight = nil
                 pendingBitrate = 0
                 pendingAVC = line.lowercased().contains("avc1")
 
-                if let resRange = line.range(of: #"RESOLUTION=\d+x(\d+)"#, options: .regularExpression) {
-                    let match = String(line[resRange])
-                    if let xIdx = match.lastIndex(of: "x") {
-                        pendingHeight = Int(match[match.index(after: xIdx)...])
+                if let resRange = line.range(of: #"RESOLUTION=(\d+)x(\d+)"#, options: .regularExpression) {
+                    let match = String(line[resRange]).replacingOccurrences(of: "RESOLUTION=", with: "")
+                    let dims = match.split(separator: "x")
+                    if dims.count == 2 {
+                        pendingWidth = Int(dims[0])
+                        pendingHeight = Int(dims[1])
                     }
                 }
                 if let bwRange = line.range(of: #"BANDWIDTH=(\d+)"#, options: .regularExpression) {
@@ -1435,28 +1504,43 @@ actor LastWaveOnlineService {
                     }
                 }
             } else if !line.isEmpty && !line.hasPrefix("#"),
-                      let height = pendingHeight, height > 0,
+                      let rawHeight = pendingHeight, rawHeight > 0,
                       let variantURL = URL(string: line) {
+                let tierHeight = Self.effectiveTierHeight(width: pendingWidth, height: rawHeight)
                 let option = VideoStreamOption(
-                    id: 10_000 + height,
-                    qualityLabel: Self.videoQualityLabel(for: height),
-                    height: height,
+                    id: 10_000 + tierHeight,
+                    qualityLabel: Self.videoQualityLabel(for: tierHeight),
+                    height: tierHeight,
                     bitrate: pendingBitrate,
                     url: variantURL,
                     headers: headers,
-                    isAVC: pendingAVC
+                    isAVC: pendingAVC,
+                    clientName: clientName,
+                    isHLS: true
                 )
-                if let existing = options[height] {
+                if let existing = options[tierHeight] {
                     if (option.isAVC && !existing.isAVC) || (option.isAVC == existing.isAVC && option.bitrate > existing.bitrate) {
-                        options[height] = option
+                        options[tierHeight] = option
                     }
                 } else {
-                    options[height] = option
+                    options[tierHeight] = option
                 }
+                pendingWidth = nil
                 pendingHeight = nil
             }
         }
         return Array(options.values)
+    }
+
+    private static func effectiveTierHeight(width: Int?, height: Int) -> Int {
+        let w = width ?? 0
+        if w >= 3840 || height >= 2160 { return 2160 }
+        if w >= 2560 || height >= 1440 { return 1440 }
+        if w >= 1920 || height >= 1080 { return 1080 }
+        if w >= 1280 || height >= 720 { return 720 }
+        if w >= 854 || height >= 480 { return 480 }
+        if w >= 640 || height >= 360 { return 360 }
+        return height
     }
 
     private static func videoQualityLabel(for height: Int) -> String {
@@ -1982,7 +2066,7 @@ actor LastWaveOnlineService {
         }
     }
 
-    private static func extractVideoId(from input: String) -> String? {
+    static func extractVideoId(from input: String) -> String? {
         if let url = URL(string: input),
            let host = url.host?.lowercased(),
            (host.contains("youtube.com") || host.contains("youtu.be")) {

@@ -73,7 +73,9 @@ enum LyricsFontScale: String, CaseIterable, Sendable {
 }
 
 enum VideoQualityPreference: String, CaseIterable, Sendable {
-    case highest = "Highest"
+    case highest = "Highest (4K)"
+    case p2160 = "4K UHD"
+    case p1440 = "1440p QHD"
     case p1080 = "1080p HD"
     case p720 = "720p HD"
     case p480 = "480p"
@@ -82,12 +84,22 @@ enum VideoQualityPreference: String, CaseIterable, Sendable {
     var targetHeight: Int? {
         switch self {
         case .highest: return nil
+        case .p2160: return 2160
+        case .p1440: return 1440
         case .p1080: return 1080
         case .p720: return 720
         case .p480: return 480
         case .p360: return 360
         }
     }
+}
+
+enum MiniPlayerLayout: String, CaseIterable, Identifiable, Sendable {
+    case standard = "Full Bar"
+    case compact = "Compact"
+    case artworkOnly = "Artwork"
+
+    var id: String { rawValue }
 }
 
 /// Persistent user preferences for Sur Music.
@@ -111,6 +123,14 @@ final class AppPreferences {
         static let lastPlaybackTrackKey = "surmusic.lastPlaybackTrackKey"
         static let lastPlaybackTime = "surmusic.lastPlaybackTime"
         static let jiosaavnEnabled = "surmusic.jiosaavnEnabled"
+        static let normalizeVolume = "surmusic.normalizeVolume"
+        static let skipSilenceEnabled = "surmusic.skipSilenceEnabled"
+        static let discordPresenceEnabled = "surmusic.discordPresenceEnabled"
+        static let discordClientID = "surmusic.discordClientID"
+        static let lyricsRomanizeEnabled = "surmusic.lyricsRomanizeEnabled"
+        static let lyricsTranslationLanguage = "surmusic.lyricsTranslationLanguage"
+        static let uiScale = "surmusic.uiScale"
+        static let miniPlayerLayout = "surmusic.miniPlayerLayout"
     }
 
     var lyricsAutoScroll: Bool {
@@ -140,6 +160,59 @@ final class AppPreferences {
     var jiosaavnEnabled: Bool {
         didSet {
             UserDefaults.standard.set(jiosaavnEnabled, forKey: Keys.jiosaavnEnabled)
+        }
+    }
+
+    var normalizeVolume: Bool {
+        didSet {
+            UserDefaults.standard.set(normalizeVolume, forKey: Keys.normalizeVolume)
+        }
+    }
+
+    var skipSilenceEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(skipSilenceEnabled, forKey: Keys.skipSilenceEnabled)
+        }
+    }
+
+    var discordPresenceEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(discordPresenceEnabled, forKey: Keys.discordPresenceEnabled)
+        }
+    }
+
+    var discordClientID: String {
+        didSet {
+            UserDefaults.standard.set(discordClientID, forKey: Keys.discordClientID)
+        }
+    }
+
+    var lyricsRomanizeEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(lyricsRomanizeEnabled, forKey: Keys.lyricsRomanizeEnabled)
+        }
+    }
+
+    var lyricsTranslationLanguage: String {
+        didSet {
+            UserDefaults.standard.set(lyricsTranslationLanguage, forKey: Keys.lyricsTranslationLanguage)
+        }
+    }
+
+    var uiScale: Double {
+        didSet {
+            let clamped = min(max(uiScale, 0.85), 1.25)
+            if clamped != uiScale {
+                uiScale = clamped
+                return
+            }
+            UserDefaults.standard.set(uiScale, forKey: Keys.uiScale)
+        }
+    }
+
+    var miniPlayerLayout: MiniPlayerLayout {
+        didSet {
+            UserDefaults.standard.set(miniPlayerLayout.rawValue, forKey: Keys.miniPlayerLayout)
         }
     }
 
@@ -259,6 +332,39 @@ final class AppPreferences {
             self.jiosaavnEnabled = UserDefaults.standard.bool(forKey: Keys.jiosaavnEnabled)
         } else {
             self.jiosaavnEnabled = true
+        }
+
+        if UserDefaults.standard.object(forKey: Keys.normalizeVolume) != nil {
+            self.normalizeVolume = UserDefaults.standard.bool(forKey: Keys.normalizeVolume)
+        } else {
+            self.normalizeVolume = true
+        }
+
+        self.skipSilenceEnabled = UserDefaults.standard.bool(forKey: Keys.skipSilenceEnabled)
+
+        if UserDefaults.standard.object(forKey: Keys.discordPresenceEnabled) != nil {
+            self.discordPresenceEnabled = UserDefaults.standard.bool(forKey: Keys.discordPresenceEnabled)
+        } else {
+            self.discordPresenceEnabled = true
+        }
+
+        self.discordClientID = UserDefaults.standard.string(forKey: Keys.discordClientID) ?? ""
+
+        self.lyricsRomanizeEnabled = UserDefaults.standard.bool(forKey: Keys.lyricsRomanizeEnabled)
+        self.lyricsTranslationLanguage = UserDefaults.standard.string(forKey: Keys.lyricsTranslationLanguage) ?? ""
+
+        if UserDefaults.standard.object(forKey: Keys.uiScale) != nil {
+            let savedScale = UserDefaults.standard.double(forKey: Keys.uiScale)
+            self.uiScale = savedScale > 0 ? min(max(savedScale, 0.85), 1.25) : 1.0
+        } else {
+            self.uiScale = 1.0
+        }
+
+        if let rawLayout = UserDefaults.standard.string(forKey: Keys.miniPlayerLayout),
+           let layout = MiniPlayerLayout(rawValue: rawLayout) {
+            self.miniPlayerLayout = layout
+        } else {
+            self.miniPlayerLayout = .standard
         }
 
         if UserDefaults.standard.object(forKey: Keys.crossfadeSeconds) != nil {

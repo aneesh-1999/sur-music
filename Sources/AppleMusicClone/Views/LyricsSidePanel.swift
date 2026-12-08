@@ -14,6 +14,19 @@ struct LyricsSidePanel: View {
     @State private var selectedLineIDs: Set<Int> = []
     @State private var isToolbarVisible = false
     @State private var toolbarHideTask: Task<Void, Never>?
+    @State private var translatedLines: [Int: String] = [:]
+    @State private var isTranslating = false
+
+    private let translationLanguages: [(code: String, label: String)] = [
+        ("", "Off"),
+        ("en", "English"),
+        ("hi", "Hindi"),
+        ("es", "Spanish"),
+        ("fr", "French"),
+        ("de", "German"),
+        ("ja", "Japanese"),
+        ("ko", "Korean")
+    ]
 
     private var currentOffsetMs: Double {
         guard let track = player.currentTrack else { return 0 }
@@ -121,27 +134,50 @@ struct LyricsSidePanel: View {
                                                 .foregroundStyle(isSelectedForQuote ? Color.appleMusicRed : .white.opacity(0.45))
                                         }
 
-                                        Group {
-                                            if isActive && !isSelectingQuote && preferences.lyricsWordByWord && !line.words.isEmpty {
-                                                KaraokeActiveLineView(
-                                                    line: line,
-                                                    player: player,
-                                                    offsetMs: currentOffsetMs,
-                                                    fontSize: preferences.lyricsFontSize.activeFontSize
-                                                )
-                                            } else {
-                                                Text(line.text)
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Group {
+                                                if isActive && !isSelectingQuote && preferences.lyricsWordByWord && !line.words.isEmpty {
+                                                    KaraokeActiveLineView(
+                                                        line: line,
+                                                        player: player,
+                                                        offsetMs: currentOffsetMs,
+                                                        fontSize: preferences.lyricsFontSize.activeFontSize
+                                                    )
+                                                } else {
+                                                    Text(line.text)
+                                                        .font(.system(
+                                                            size: isActive ? preferences.lyricsFontSize.activeFontSize : preferences.lyricsFontSize.inactiveFontSize,
+                                                            weight: isActive ? .bold : .semibold,
+                                                            design: .rounded
+                                                        ))
+                                                        .foregroundStyle(.white.opacity(isSelectingQuote ? (isSelectedForQuote ? 1.0 : 0.55) : opacity))
+                                                }
+                                            }
+                                            .shadow(color: isActive ? .white.opacity(0.38) : .clear, radius: isActive ? 12 : 0)
+                                            .blur(radius: isSelectingQuote ? 0 : blurRadius)
+                                            .scaleEffect((isActive && !isSelectingQuote) ? 1.03 : 1.0, anchor: .leading)
+
+                                            if preferences.lyricsRomanizeEnabled,
+                                               let romanized = LyricsService.romanize(line.text) {
+                                                Text(romanized)
                                                     .font(.system(
-                                                        size: isActive ? preferences.lyricsFontSize.activeFontSize : preferences.lyricsFontSize.inactiveFontSize,
-                                                        weight: isActive ? .bold : .semibold,
+                                                        size: max(13, (isActive ? preferences.lyricsFontSize.activeFontSize : preferences.lyricsFontSize.inactiveFontSize) * 0.56),
+                                                        weight: .medium,
                                                         design: .rounded
                                                     ))
-                                                    .foregroundStyle(.white.opacity(isSelectingQuote ? (isSelectedForQuote ? 1.0 : 0.55) : opacity))
+                                                    .foregroundStyle(.white.opacity(isActive ? 0.80 : max(0.30, opacity * 0.72)))
+                                            }
+
+                                            if let translated = translatedLines[line.id] {
+                                                Text(translated)
+                                                    .font(.system(
+                                                        size: max(13, (isActive ? preferences.lyricsFontSize.activeFontSize : preferences.lyricsFontSize.inactiveFontSize) * 0.58),
+                                                        weight: .medium,
+                                                        design: .rounded
+                                                    ))
+                                                    .foregroundStyle(Color.appleMusicRed.opacity(isActive ? 0.95 : max(0.45, opacity * 0.85)))
                                             }
                                         }
-                                        .shadow(color: isActive ? .white.opacity(0.38) : .clear, radius: isActive ? 12 : 0)
-                                        .blur(radius: isSelectingQuote ? 0 : blurRadius)
-                                        .scaleEffect((isActive && !isSelectingQuote) ? 1.03 : 1.0, anchor: .leading)
                                         .frame(maxWidth: .infinity, alignment: .leading)
 
                                         if !isSelectingQuote && isHovered {
@@ -336,6 +372,58 @@ struct LyricsSidePanel: View {
                 .buttonStyle(.plain)
             } else {
                 Button {
+                    preferences.lyricsRomanizeEnabled.toggle()
+                    revealToolbarTemporarily()
+                } label: {
+                    Text("Aa")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(preferences.lyricsRomanizeEnabled ? .white : .white.opacity(0.82))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(preferences.lyricsRomanizeEnabled ? Color.appleMusicRed : .white.opacity(0.12), in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Romanize non-Latin lyrics")
+
+                Menu {
+                    ForEach(translationLanguages, id: \.code) { lang in
+                        Button {
+                            preferences.lyricsTranslationLanguage = lang.code
+                            Task { await refreshTranslations() }
+                            revealToolbarTemporarily()
+                        } label: {
+                            HStack {
+                                Text(lang.label)
+                                if preferences.lyricsTranslationLanguage == lang.code {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        if isTranslating {
+                            ProgressView()
+                                .controlSize(.small)
+                                .scaleEffect(0.65)
+                        } else {
+                            Image(systemName: "globe")
+                                .font(.system(size: 10.5, weight: .semibold))
+                        }
+                        Text(preferences.lyricsTranslationLanguage.isEmpty ? "Translate" : preferences.lyricsTranslationLanguage.uppercased())
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(preferences.lyricsTranslationLanguage.isEmpty ? .white.opacity(0.88) : .white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(preferences.lyricsTranslationLanguage.isEmpty ? .white.opacity(0.12) : Color.appleMusicRed, in: Capsule())
+                    .contentShape(Capsule())
+                }
+                .menuStyle(.borderlessButton)
+                .help("Translate lyrics")
+
+                Button {
                     isSelectingQuote = true
                     selectedLineIDs.removeAll()
                 } label: {
@@ -345,6 +433,7 @@ struct LyricsSidePanel: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(.white.opacity(0.12), in: Capsule())
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .help("Select 1–4 lyric lines to export as a shareable PNG card")
@@ -365,11 +454,13 @@ struct LyricsSidePanel: View {
     private func loadLyricsForCurrentTrack() async {
         guard let track = player.currentTrack else {
             result = nil
+            translatedLines = [:]
             loadedTrackID = nil
             return
         }
         guard loadedTrackID != track.id else { return }
         loadedTrackID = track.id
+        translatedLines = [:]
         isLoading = true
         result = await LyricsService.shared.fetchLyrics(
             title: track.title,
@@ -377,6 +468,21 @@ struct LyricsSidePanel: View {
             duration: player.duration > 0 ? player.duration : track.duration
         )
         isLoading = false
+        await refreshTranslations()
+    }
+
+    private func refreshTranslations() async {
+        let lang = preferences.lyricsTranslationLanguage
+        guard !lang.isEmpty, let lines = result?.lines, !lines.isEmpty else {
+            translatedLines = [:]
+            return
+        }
+        isTranslating = true
+        let map = await LyricsService.shared.translate(lines: lines, targetLanguage: lang)
+        if preferences.lyricsTranslationLanguage == lang {
+            translatedLines = map
+        }
+        isTranslating = false
     }
 }
 

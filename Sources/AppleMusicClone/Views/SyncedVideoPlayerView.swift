@@ -16,6 +16,7 @@ final class SyncedVideoController {
 
     private var loadedTrackKey: String?
     private var loadTask: Task<Void, Never>?
+    private var statusObserver: NSKeyValueObservation?
     private var isInitialSeekPending: Bool = false
     private var lastAutoSeekDate: Date = .distantPast
 
@@ -55,6 +56,33 @@ final class SyncedVideoController {
         }
     }
 
+    func loadCustomYouTubeVideo(_ input: String, currentTime: TimeInterval, isPlaying: Bool, rate: Float) {
+        guard let videoId = LastWaveOnlineService.extractVideoId(from: input) else {
+            errorMessage = "Please enter a valid YouTube link or 11-character video ID."
+            return
+        }
+
+        stopAndClear()
+        let key = "custom|\(videoId)"
+        loadedTrackKey = key
+        isLoading = true
+        errorMessage = nil
+
+        loadTask = Task { [weak self] in
+            do {
+                let resolved = try await LastWaveOnlineService.shared.resolveDirectYouTubeVideo(videoId: videoId)
+                guard !Task.isCancelled, let self, self.loadedTrackKey == key else { return }
+                self.bundle = resolved
+                let preferred = self.preferredStream(in: resolved)
+                self.startStream(preferred, at: currentTime, isPlaying: isPlaying, rate: rate)
+            } catch {
+                guard !Task.isCancelled, let self, self.loadedTrackKey == key else { return }
+                self.isLoading = false
+                self.errorMessage = "Could not load video from that YouTube link."
+            }
+        }
+    }
+
     func selectQuality(_ option: LastWaveOnlineService.VideoStreamOption, at currentTime: TimeInterval, isPlaying: Bool, rate: Float) {
         if let pref = VideoQualityPreference.allCases.first(where: { $0.targetHeight == option.height }) {
             AppPreferences.shared.preferredVideoQuality = pref
@@ -68,10 +96,16 @@ final class SyncedVideoController {
     private func preferredStream(in bundle: LastWaveOnlineService.VideoStreamBundle) -> LastWaveOnlineService.VideoStreamOption {
         let pref = AppPreferences.shared.preferredVideoQuality
         guard let targetHeight = pref.targetHeight else {
-            return bundle.streams.first ?? bundle.defaultStream
+            return bundle.masterHLSStream ?? bundle.streams.first ?? bundle.defaultStream
         }
-        return bundle.streams.first(where: { $0.height == targetHeight })
+        if targetHeight >= 1080, let master = bundle.masterHLSStream {
+            return master
+        }
+        return bundle.streams.first(where: { $0.height == targetHeight && $0.isHLS })
+            ?? bundle.streams.first(where: { $0.height == targetHeight })
+            ?? bundle.streams.first(where: { $0.height <= targetHeight && $0.isHLS })
             ?? bundle.streams.first(where: { $0.height <= targetHeight })
+            ?? bundle.masterHLSStream
             ?? bundle.streams.last
             ?? bundle.defaultStream
     }
@@ -120,6 +154,8 @@ final class SyncedVideoController {
     func stopAndClear() {
         loadTask?.cancel()
         loadTask = nil
+        statusObserver?.invalidate()
+        statusObserver = nil
         videoPlayer?.pause()
         videoPlayer?.replaceCurrentItem(with: nil)
         videoPlayer = nil
@@ -134,15 +170,49 @@ final class SyncedVideoController {
         selectedStream = option
         isLoading = true
 
+        print("[SurMusic Video] Starting stream: client=\(option.clientName) quality=\(option.qualityLabel) height=\(option.height) isHLS=\(option.isHLS) isAVC=\(option.isAVC) url=\(option.url.host ?? "")")
+
         let asset = AVURLAsset(
             url: option.url,
             options: ["AVURLAssetHTTPHeaderFieldsKey": option.headers]
         )
         let item = AVPlayerItem(asset: asset)
-        item.preferredForwardBufferDuration = 6.0
+        item.preferredForwardBufferDuration = 2.0
+        if option.isHLS, let targetH = AppPreferences.shared.preferredVideoQuality.targetHeight {
+            let maxW = Double(targetH) * (16.0 / 9.0)
+            item.preferredMaximumResolution = CGSize(width: maxW, height: Double(targetH))
+        }
+
+        statusObserver?.invalidate()
+        statusObserver = item.observe(\.status, options: [.new]) { [weak self] observedItem, _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.videoPlayer?.currentItem === observedItem else { return }
+                if observedItem.status == .readyToPlay {
+                    let size = observedItem.presentationSize
+                    print("[SurMusic Video] ReadyToPlay: client=\(option.clientName) selected=\(option.qualityLabel) presentationSize=\(Int(size.width))x\(Int(size.height))")
+                    for track in observedItem.tracks where track.assetTrack?.mediaType == .audio {
+                        track.isEnabled = false
+                    }
+                    self.videoPlayer?.isMuted = true
+                    self.videoPlayer?.volume = 0.0
+                } else if observedItem.status == .failed {
+                    let errDesc = observedItem.error?.localizedDescription ?? "unknown error"
+                    let errLog = observedItem.errorLog()?.events.last?.errorComment ?? ""
+                    print("[SurMusic Video] AVPlayerItem FAILED: client=\(option.clientName) quality=\(option.qualityLabel) error=\(errDesc) log=\(errLog)")
+                    if let fallback = self.nextFallbackStream(after: option) {
+                        print("[SurMusic Video] Falling back to: client=\(fallback.clientName) quality=\(fallback.qualityLabel)")
+                        self.startStream(fallback, at: time, isPlaying: isPlaying, rate: rate)
+                    } else {
+                        self.isLoading = false
+                        self.errorMessage = "Video stream failed to play (\(errDesc))."
+                    }
+                }
+            }
+        }
 
         let player = videoPlayer ?? AVPlayer()
         player.isMuted = true
+        player.volume = 0.0
         player.automaticallyWaitsToMinimizeStalling = false
         player.replaceCurrentItem(with: item)
         videoPlayer = player
@@ -165,6 +235,16 @@ final class SyncedVideoController {
                 }
             }
         }
+    }
+
+    private func nextFallbackStream(after failed: LastWaveOnlineService.VideoStreamOption) -> LastWaveOnlineService.VideoStreamOption? {
+        guard let streams = bundle?.streams else { return nil }
+        let candidates = streams.filter { $0.id != failed.id }
+        // Prefer another HLS stream <= failed height, then non-360p AVC, then 360p as last fallback
+        return candidates.first(where: { $0.isHLS && $0.height <= failed.height && $0.height > 360 })
+            ?? candidates.first(where: { $0.height < failed.height && $0.height > 360 && $0.isAVC })
+            ?? candidates.first(where: { $0.height == 360 })
+            ?? candidates.last
     }
 }
 

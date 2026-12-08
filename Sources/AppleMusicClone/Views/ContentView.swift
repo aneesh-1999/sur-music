@@ -22,6 +22,25 @@ struct ContentView: View {
     @State private var playbackErrorMessage: String?
 
     var body: some View {
+        let scale = preferences.uiScale
+        Group {
+            if abs(scale - 1.0) > 0.01 {
+                GeometryReader { geo in
+                    rootStage
+                        .frame(width: geo.size.width / scale, height: geo.size.height / scale)
+                        .scaleEffect(scale, anchor: .center)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                }
+            } else {
+                rootStage
+            }
+        }
+        .frame(minWidth: 980, minHeight: 640)
+        .preferredColorScheme(preferences.surfaceStyle.colorScheme)
+    }
+
+    @ViewBuilder
+    private var rootStage: some View {
         ZStack(alignment: .bottom) {
             HStack(spacing: 0) {
                 if !isSidebarCollapsed {
@@ -154,8 +173,6 @@ struct ContentView: View {
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .frame(minWidth: 980, minHeight: 640)
-        .preferredColorScheme(preferences.surfaceStyle.colorScheme)
         .background {
             appSurfaceBackdrop
                 .ignoresSafeArea()

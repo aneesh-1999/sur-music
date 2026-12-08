@@ -22,6 +22,8 @@ struct ExpandedNowPlayingView: View {
     @State private var showPlaylistPopover = false
     @State private var videoController = SyncedVideoController()
     @State private var canvasAsset: CanvasService.CanvasAsset?
+    @State private var customVideoURLInput = ""
+    @State private var showCustomVideoPopover = false
 
     var body: some View {
         GeometryReader { geo in
@@ -462,6 +464,43 @@ struct ExpandedNowPlayingView: View {
                             .liquidGlass(in: Capsule(), interactive: true)
                     }
                     .buttonStyle(.plain)
+
+                    HStack(spacing: 8) {
+                        TextField("Paste YouTube link or video ID...", text: $customVideoURLInput)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(.white.opacity(0.12), in: Capsule())
+                            .frame(maxWidth: 260)
+                            .onSubmit {
+                                videoController.loadCustomYouTubeVideo(
+                                    customVideoURLInput,
+                                    currentTime: player.currentTime,
+                                    isPlaying: player.isPlaying,
+                                    rate: player.playbackRate
+                                )
+                            }
+
+                        Button("Play Video") {
+                            videoController.loadCustomYouTubeVideo(
+                                customVideoURLInput,
+                                currentTime: player.currentTime,
+                                isPlaying: player.isPlaying,
+                                rate: player.playbackRate
+                            )
+                        }
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(Color.appleMusicRed.gradient, in: Capsule())
+                        .contentShape(Capsule())
+                        .buttonStyle(.plain)
+                        .disabled(customVideoURLInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    .padding(.top, 4)
                 }
             }
 
@@ -472,6 +511,51 @@ struct ExpandedNowPlayingView: View {
                     HStack {
                         Spacer()
                         HStack(spacing: 8) {
+                            Button {
+                                showCustomVideoPopover.toggle()
+                            } label: {
+                                Label("YouTube Link", systemImage: "link")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .liquidGlass(in: Capsule(), interactive: true)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Play a custom YouTube video link")
+                            .popover(isPresented: $showCustomVideoPopover, arrowEdge: .top) {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text("Play Custom YouTube Video")
+                                        .font(.caption.weight(.bold))
+                                    HStack(spacing: 8) {
+                                        TextField("https://youtube.com/watch?v=...", text: $customVideoURLInput)
+                                            .textFieldStyle(.roundedBorder)
+                                            .frame(width: 220)
+                                            .onSubmit {
+                                                showCustomVideoPopover = false
+                                                videoController.loadCustomYouTubeVideo(
+                                                    customVideoURLInput,
+                                                    currentTime: player.currentTime,
+                                                    isPlaying: player.isPlaying,
+                                                    rate: player.playbackRate
+                                                )
+                                            }
+                                        Button("Play") {
+                                            showCustomVideoPopover = false
+                                            videoController.loadCustomYouTubeVideo(
+                                                customVideoURLInput,
+                                                currentTime: player.currentTime,
+                                                isPlaying: player.isPlaying,
+                                                rate: player.playbackRate
+                                            )
+                                        }
+                                        .buttonStyle(.borderedProminent)
+                                        .tint(Color.appleMusicRed)
+                                    }
+                                }
+                                .padding(12)
+                            }
+
                             Button {
                                 videoController.sync(
                                     to: player.currentTime,

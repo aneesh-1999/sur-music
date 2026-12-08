@@ -15,8 +15,21 @@ struct NowPlayingBar: View {
     @State private var showOptionsPopover = false
     @State private var showPlaylistPopover = false
     @State private var showEqualizerPopover = false
+    private var preferences: AppPreferences { .shared }
 
     var body: some View {
+        switch preferences.miniPlayerLayout {
+        case .standard:
+            standardBar
+        case .compact:
+            compactBar
+        case .artworkOnly:
+            artworkOnlyBar
+        }
+    }
+
+    @ViewBuilder
+    private var standardBar: some View {
         HStack(spacing: 16) {
             // LEFT ZONE: Artwork + Title/Artist + Favorite
             HStack(spacing: 12) {
@@ -320,6 +333,169 @@ struct NowPlayingBar: View {
         .liquidGlass(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .shadow(color: .black.opacity(0.24), radius: 22, y: 10)
         .padding(.horizontal, 16)
+        .padding(.bottom, 12)
+    }
+
+    @ViewBuilder
+    private var compactBar: some View {
+        HStack(spacing: 12) {
+            if let track = player.currentTrack {
+                Button {
+                    withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) {
+                        showExpandedPlayer.toggle()
+                    }
+                } label: {
+                    ArtworkView(data: track.artworkData, artworkURL: track.artworkURL, cornerRadius: 9, shadowRadius: 6)
+                        .frame(width: 40, height: 40)
+                        .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                }
+                .buttonStyle(.plain)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(track.title)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .lineLimit(1)
+                    HStack(spacing: 5) {
+                        Text(track.artist)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        let q = player.activeQualityLabel.isEmpty ? (track.isOnline ? "AAC 256k" : track.url.pathExtension.uppercased()) : player.activeQualityLabel
+                        if !q.isEmpty {
+                            Text(q)
+                                .font(.system(size: 8.5, weight: .bold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(Color.primary.opacity(0.08), in: Capsule())
+                        }
+                    }
+                }
+                .frame(maxWidth: 190, alignment: .leading)
+            } else {
+                Text("Not Playing")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+            }
+
+            HStack(spacing: 10) {
+                Button { player.playPrevious() } label: {
+                    Image(systemName: "backward.fill")
+                        .font(.system(size: 13))
+                        .frame(width: 28, height: 28)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(player.currentTrack == nil)
+
+                Button { player.togglePlayPause() } label: {
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 34, height: 34)
+                        .background(Color.appleMusicRed.gradient, in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(player.currentTrack == nil)
+
+                Button { player.playNext() } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 13))
+                        .frame(width: 28, height: 28)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(player.currentTrack == nil)
+            }
+
+            Button {
+                showOptionsPopover.toggle()
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $showOptionsPopover, arrowEdge: .top) {
+                PlaybackOptionsPopover(player: player)
+            }
+
+            GlassIconButton(
+                systemName: showExpandedPlayer ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                size: 11,
+                isActive: showExpandedPlayer,
+                helpText: "Expand Now Playing"
+            ) {
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) {
+                    showExpandedPlayer.toggle()
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .liquidGlass(in: Capsule())
+        .shadow(color: .black.opacity(0.24), radius: 20, y: 10)
+        .padding(.bottom, 12)
+    }
+
+    @ViewBuilder
+    private var artworkOnlyBar: some View {
+        HStack(spacing: 10) {
+            Button {
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) {
+                    showExpandedPlayer.toggle()
+                }
+            } label: {
+                ArtworkView(data: player.currentTrack?.artworkData, artworkURL: player.currentTrack?.artworkURL, cornerRadius: 12, shadowRadius: 6)
+                    .frame(width: 44, height: 44)
+                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .help(player.currentTrack.map { "\($0.title) — \($0.artist)" } ?? "Open Now Playing")
+
+            Button { player.togglePlayPause() } label: {
+                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .background(Color.appleMusicRed.gradient, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(player.currentTrack == nil)
+
+            Button { player.playNext() } label: {
+                Image(systemName: "forward.fill")
+                    .font(.system(size: 13))
+                    .frame(width: 28, height: 28)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(player.currentTrack == nil)
+
+            Button {
+                showOptionsPopover.toggle()
+            } label: {
+                Image(systemName: "rectangle.3.group")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Mini-Player Layout & Playback Options")
+            .popover(isPresented: $showOptionsPopover, arrowEdge: .top) {
+                PlaybackOptionsPopover(player: player)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .liquidGlass(in: Capsule())
+        .shadow(color: .black.opacity(0.24), radius: 20, y: 10)
         .padding(.bottom, 12)
     }
 
@@ -694,6 +870,27 @@ struct PlaybackOptionsPopover: View {
             Toggle("Autoplay Related Songs", isOn: $player.autoPlayRelated)
                 .toggleStyle(.switch)
                 .tint(Color.appleMusicRed)
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Mini-Player Layout")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+
+                HStack(spacing: 6) {
+                    ForEach(MiniPlayerLayout.allCases) { layout in
+                        let isSelected = AppPreferences.shared.miniPlayerLayout == layout
+                        Button(layout.rawValue) {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                AppPreferences.shared.miniPlayerLayout = layout
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(isSelected ? Color.appleMusicRed : .gray.opacity(0.3))
+                    }
+                }
+            }
         }
         .padding(16)
         .frame(width: 260)

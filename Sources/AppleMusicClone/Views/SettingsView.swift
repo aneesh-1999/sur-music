@@ -12,6 +12,8 @@ struct SettingsView: View {
     @State private var showClearDownloadsAlert = false
     @State private var statusBanner: String?
     @State private var updater = AppUpdaterService.shared
+    @State private var accountSync = AccountSyncService.shared
+    @State private var loginProvider: AccountSyncService.Provider?
 
     private let speeds: [Float] = [0.75, 1.0, 1.25, 1.5]
 
@@ -105,6 +107,63 @@ struct SettingsView: View {
                                 }
                             }
                         }
+
+                        Divider().opacity(0.4)
+
+                        HStack(spacing: 16) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("UI Zoom & Scaling (\(Int((preferences.uiScale * 100).rounded()))%)")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text("Scale the entire Sur Music interface from 85% to 125%")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Slider(value: $preferences.uiScale, in: 0.85...1.25, step: 0.05)
+                                .tint(Color.appleMusicRed)
+                                .frame(width: 170)
+                            if abs(preferences.uiScale - 1.0) > 0.01 {
+                                Button("Reset") {
+                                    preferences.uiScale = 1.0
+                                }
+                                .font(.caption.weight(.semibold))
+                                .buttonStyle(.plain)
+                                .foregroundStyle(Color.appleMusicRed)
+                            }
+                        }
+
+                        Divider().opacity(0.4)
+
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Mini-Player Layout")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text("Switch between Full Bar, Compact pill, or Artwork-only mode")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            HStack(spacing: 6) {
+                                ForEach(MiniPlayerLayout.allCases) { layout in
+                                    let selected = preferences.miniPlayerLayout == layout
+                                    Button(layout.rawValue) {
+                                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                            preferences.miniPlayerLayout = layout
+                                        }
+                                    }
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(selected ? .white : .primary)
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 6)
+                                    .background(
+                                        Capsule()
+                                            .fill(selected ? Color.appleMusicRed : Color.primary.opacity(0.08))
+                                    )
+                                    .contentShape(Capsule())
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -157,17 +216,82 @@ struct SettingsView: View {
 
                         Divider().opacity(0.4)
 
-                        Toggle(isOn: $preferences.lyricsWordByWord) {
+                        Toggle(isOn: $preferences.normalizeVolume) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Word-by-Word Karaoke")
+                                Text("Loudness Normalization")
                                     .font(.system(size: 14, weight: .semibold))
-                                Text("Highlight each word progressively as the line is sung")
+                                Text("Balance volume levels across 320k AAC and YouTube streams in real time")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
                         }
                         .toggleStyle(.switch)
                         .tint(Color.appleMusicRed)
+                        .onChange(of: preferences.normalizeVolume) { _, newValue in
+                            EqualizerEngine.shared.normalizeEnabled = newValue
+                        }
+
+                        Divider().opacity(0.4)
+
+                        Toggle(isOn: $preferences.skipSilenceEnabled) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Skip Silence")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text("Automatically skip silent track intros and trailing silence")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .toggleStyle(.switch)
+                        .tint(Color.appleMusicRed)
+
+                        Divider().opacity(0.4)
+
+                        Toggle(isOn: $preferences.discordPresenceEnabled) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Discord Rich Presence")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text("Display your currently playing song and artwork on Discord")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .toggleStyle(.switch)
+                        .tint(Color.appleMusicRed)
+                        .onChange(of: preferences.discordPresenceEnabled) { _, newValue in
+                            if !newValue {
+                                DiscordRPCService.shared.clear()
+                            } else {
+                                DiscordRPCService.shared.update(
+                                    track: player.currentTrack,
+                                    isPlaying: player.isPlaying,
+                                    currentTime: player.currentTime,
+                                    duration: player.duration
+                                )
+                            }
+                        }
+
+                        if preferences.discordPresenceEnabled {
+                            HStack(spacing: 10) {
+                                Text("Discord App ID")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                TextField("Optional: paste your 'Sur Music' App ID", text: $preferences.discordClientID)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .frame(maxWidth: 260)
+                                    .onSubmit {
+                                        DiscordRPCService.shared.update(
+                                            track: player.currentTrack,
+                                            isPlaying: player.isPlaying,
+                                            currentTime: player.currentTime,
+                                            duration: player.duration
+                                        )
+                                    }
+                                Link("Create App", destination: URL(string: "https://discord.com/developers/applications")!)
+                                    .font(.caption.weight(.semibold))
+                            }
+                        }
 
                         Divider().opacity(0.4)
 
@@ -190,20 +314,6 @@ struct SettingsView: View {
                                 Text("JioSaavn 320 kbps Streaming")
                                     .font(.system(size: 14, weight: .semibold))
                                 Text("Play songs from JioSaavn at 320 kbps before falling back to YouTube Music")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .toggleStyle(.switch)
-                        .tint(Color.appleMusicRed)
-
-                        Divider().opacity(0.4)
-
-                        Toggle(isOn: $preferences.lyricsWordByWord) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Word-by-Word Karaoke")
-                                    .font(.system(size: 14, weight: .semibold))
-                                Text("Highlight each word progressively as the line is sung")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -313,11 +423,11 @@ struct SettingsView: View {
 
                         Divider().opacity(0.4)
 
-                        Toggle(isOn: $preferences.lyricsWordByWord) {
+                        Toggle(isOn: $preferences.lyricsRomanizeEnabled) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Word-by-Word Karaoke")
+                                Text("Romanize Non-Latin Lyrics")
                                     .font(.system(size: 14, weight: .semibold))
-                                Text("Highlight each word progressively as the line is sung")
+                                Text("Show Latin pronunciation under Hindi, Japanese, Korean, and Arabic lyrics")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -422,6 +532,121 @@ struct SettingsView: View {
                             .disabled(storageSummary.count == 0)
                         }
                     }
+                }
+
+                // 3.5 Connected Accounts & Bidirectional Sync
+                SettingsCard(title: "Connected Accounts & Sync", icon: "person.2.wave.2.fill") {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("YouTube Music")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text(accountSync.ytMusicConnected
+                                     ? "Connected · Syncs library playlists & bidirectional Likes"
+                                     : "Sign in to sync your YouTube Music playlists and Likes")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if accountSync.ytMusicConnected {
+                                Button("Sync Now") {
+                                    Task { await accountSync.syncYouTubeMusic(into: library) }
+                                }
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 13)
+                                .padding(.vertical, 7)
+                                .background(Color.appleMusicRed.gradient, in: Capsule())
+                                .contentShape(Capsule())
+                                .buttonStyle(.plain)
+                                .disabled(accountSync.isSyncing)
+
+                                Button("Sign Out") {
+                                    accountSync.signOut(provider: .youtubeMusic)
+                                }
+                                .font(.system(size: 12, weight: .semibold))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .liquidGlass(in: Capsule(), interactive: true)
+                                .contentShape(Capsule())
+                                .buttonStyle(.plain)
+                            } else {
+                                Button("Sign In") {
+                                    loginProvider = .youtubeMusic
+                                }
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
+                                .background(Color.appleMusicRed.gradient, in: Capsule())
+                                .contentShape(Capsule())
+                                .buttonStyle(.plain)
+                            }
+                        }
+
+                        Divider().opacity(0.4)
+
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Spotify")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text(accountSync.spotifyConnected
+                                     ? "Connected\(accountSync.spotifyAccountLabel.isEmpty ? "" : " (\(accountSync.spotifyAccountLabel))") · Syncs Liked Songs"
+                                     : "Sign in to import & sync your Spotify Liked Songs")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if accountSync.spotifyConnected {
+                                Button("Sync Liked") {
+                                    Task { await accountSync.syncSpotifyLikedSongs(into: library) }
+                                }
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 13)
+                                .padding(.vertical, 7)
+                                .background(Color.appleMusicRed.gradient, in: Capsule())
+                                .contentShape(Capsule())
+                                .buttonStyle(.plain)
+                                .disabled(accountSync.isSyncing)
+
+                                Button("Sign Out") {
+                                    accountSync.signOut(provider: .spotify)
+                                }
+                                .font(.system(size: 12, weight: .semibold))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .liquidGlass(in: Capsule(), interactive: true)
+                                .contentShape(Capsule())
+                                .buttonStyle(.plain)
+                            } else {
+                                Button("Sign In") {
+                                    loginProvider = .spotify
+                                }
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
+                                .background(Color.appleMusicRed.gradient, in: Capsule())
+                                .contentShape(Capsule())
+                                .buttonStyle(.plain)
+                            }
+                        }
+
+                        if let syncMsg = accountSync.syncStatusMessage {
+                            HStack(spacing: 8) {
+                                if accountSync.isSyncing {
+                                    ProgressView().controlSize(.small)
+                                }
+                                Text(syncMsg)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(accountSync.isSyncing ? Color.secondary : Color.appleMusicRed)
+                            }
+                        }
+                    }
+                }
+                .sheet(item: $loginProvider) { provider in
+                    AccountLoginSheet(provider: provider)
                 }
 
                 // 4. Library & History

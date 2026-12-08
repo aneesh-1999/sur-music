@@ -32,10 +32,12 @@ actor LyricsService {
     static let shared = LyricsService()
 
     private var cache: [String: LyricsResult] = [:]
+    private var translationCache: [String: [Int: String]] = [:]
     private var inflight: [String: Task<LyricsResult?, Never>] = [:]
 
     func clearCache() {
         cache.removeAll()
+        translationCache.removeAll()
     }
 
     func fetchLyrics(title: String, artist: String, duration: TimeInterval) async -> LyricsResult? {
@@ -287,5 +289,91 @@ actor LyricsService {
             s = s.replacingOccurrences(of: p, with: "", options: [.regularExpression, .caseInsensitive])
         }
         return s.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    // MARK: - Romanization & Translation
+
+    /// Offline native romanization (Japanese, Korean, Chinese, Hindi/Devanagari, Cyrillic, Arabic, etc.)
+    nonisolated static func romanize(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed.unicodeScalars.contains(where: { $0.value > 0x024F })
+        else { return nil }
+
+        guard let latin = trimmed.applyingTransform(.toLatin, reverse: false)?
+            .applyingTransform(.stripCombiningMarks, reverse: false)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              !latin.isEmpty,
+              latin.caseInsensitiveCompare(trimmed) != .orderedSame
+        else { return nil }
+
+        return latin
+    }
+
+    func translate(lines: [LyricLine], targetLanguage: String) async -> [Int: String] {
+        let lang = targetLanguage.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !lang.isEmpty, !lines.isEmpty else { return [:] }
+
+        let keyText = lines.map(\.text).joined(separator: "\n")
+        let cacheKey = "\(lang)::\(keyText.hashValue)"
+        if let cached = translationCache[cacheKey] {
+            return cached
+        }
+
+        let nonEmpty = lines.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        var output: [Int: String] = [:]
+
+        let chunkSize = 25
+        var start = 0
+        while start < nonEmpty.count {
+            let end = min(start + chunkSize, nonEmpty.count)
+            let chunk = Array(nonEmpty[start..<end])
+            let joined = chunk.map(\.text).joined(separator: "\n")
+            if let translatedText = await requestTranslation(text: joined, targetLanguage: lang) {
+                let parts = translatedText.components(separatedBy: "\n")
+                for (idx, line) in chunk.enumerated() where idx < parts.count {
+                    let t = parts[idx].trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !t.isEmpty && t.caseInsensitiveCompare(line.text) != .orderedSame {
+                        output[line.id] = t
+                    }
+                }
+            }
+            start = end
+        }
+
+        if !output.isEmpty {
+            translationCache[cacheKey] = output
+        }
+        return output
+    }
+
+    private func requestTranslation(text: String, targetLanguage: String) async -> String? {
+        var comps = URLComponents(string: "https://translate.googleapis.com/translate_a/single")
+        comps?.queryItems = [
+            URLQueryItem(name: "client", value: "gtx"),
+            URLQueryItem(name: "sl", value: "auto"),
+            URLQueryItem(name: "tl", value: targetLanguage),
+            URLQueryItem(name: "dt", value: "t"),
+            URLQueryItem(name: "q", value: text)
+        ]
+        guard let url = comps?.url else { return nil }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 10
+        req.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [Any],
+              let sentences = root.first as? [Any]
+        else { return nil }
+
+        var combined = ""
+        for item in sentences {
+            if let pair = item as? [Any], let segment = pair.first as? String {
+                combined += segment
+            }
+        }
+        return combined.isEmpty ? nil : combined
     }
 }

@@ -830,6 +830,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                     self.lastPlaybackClockDate = Date()
                     self.currentTime = secs
                     self.persistPositionIfNeeded(secs)
+                    self.checkSkipSilence(currentTime: secs)
                     self.checkCrossfadeTrigger(currentTime: secs)
                 }
             }
@@ -914,6 +915,52 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
             oldOut.replaceCurrentItem(with: nil)
         }
         incomingFadeMultiplier = 1.0
+    }
+
+    private var consecutiveSilenceTicks: Int = 0
+    private var lastSkipSilenceJumpDate: Date = .distantPast
+
+    private func checkSkipSilence(currentTime secs: TimeInterval) {
+        guard AppPreferences.shared.skipSilenceEnabled,
+              isPlaying,
+              avPlayer != nil,
+              duration > 15
+        else {
+            consecutiveSilenceTicks = 0
+            return
+        }
+
+        let peak = EqualizerEngine.shared.sharedDSP.lastPeakAmplitude
+        let isSilent = peak < 0.004
+
+        guard isSilent else {
+            consecutiveSilenceTicks = 0
+            return
+        }
+
+        consecutiveSilenceTicks += 1
+
+        // Skip silent intro within first 8s
+        if secs < 8.0,
+           consecutiveSilenceTicks >= 2,
+           Date().timeIntervalSince(lastSkipSilenceJumpDate) > 0.6 {
+            lastSkipSilenceJumpDate = Date()
+            consecutiveSilenceTicks = 0
+            seek(to: min(secs + 0.75, duration - 1.0))
+            return
+        }
+
+        // Skip silent outro within last 14s and advance to next track
+        if secs > 20.0,
+           secs >= duration - 14.0,
+           consecutiveSilenceTicks >= 5,
+           !isCrossfadeTriggeredForCurrentTrack {
+            consecutiveSilenceTicks = 0
+            if !upNext.isEmpty {
+                isCrossfadeTriggeredForCurrentTrack = true
+                handleTrackFinished()
+            }
+        }
     }
 
     private func checkCrossfadeTrigger(currentTime secs: TimeInterval) {
@@ -1125,6 +1172,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
         guard let track = currentTrack else {
             center.nowPlayingInfo = nil
             center.playbackState = .stopped
+            DiscordRPCService.shared.clear()
             return
         }
 
@@ -1144,6 +1192,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
 
         center.nowPlayingInfo = info
         center.playbackState = isPlaying ? .playing : .paused
+        DiscordRPCService.shared.update(track: track, isPlaying: isPlaying, currentTime: currentTime, duration: duration)
     }
 
     private func qualityLabel(for resolvedURL: URL?, track: Track, localURL: URL?) -> String {
