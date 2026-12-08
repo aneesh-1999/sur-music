@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import AVFoundation
+import IOKit.pwr_mgt
 import Observation
 import WebKit
 
@@ -35,6 +36,8 @@ final class SyncedVideoController {
     private var didTryIFrameForCurrentTrack: Bool = false
     private var isInitialSeekPending: Bool = false
     private var lastAutoSeekDate: Date = .distantPast
+    private var displaySleepAssertionID: IOPMAssertionID = 0
+    private var isPreventingDisplaySleep: Bool = false
 
     // YouTube IFrame state & bridge reference
     fileprivate weak var activeWebView: NonInteractiveIFrameWebView?
@@ -173,6 +176,7 @@ final class SyncedVideoController {
         desiredTime = time
         desiredIsPlaying = isPlaying
         desiredRate = rate
+        updateDisplaySleepAssertion(shouldPreventSleep: isPlaying && backend != .none)
         let targetTime = max(0, time + introOffsetSeconds)
 
         switch backend {
@@ -275,6 +279,7 @@ final class SyncedVideoController {
         iframeAdPlaying = false
         iframeQualityLabel = "HD"
         backend = .none
+        updateDisplaySleepAssertion(shouldPreventSleep: false)
         bundle = nil
         selectedStream = nil
         resolvedVideoId = nil
@@ -307,6 +312,7 @@ final class SyncedVideoController {
         isLoading = false
         errorMessage = nil
         backend = .youtubeIFrame(videoId: videoId)
+        updateDisplaySleepAssertion(shouldPreventSleep: isPlaying)
         updateWebViewMousePolicy()
         print("[SurMusic Video] Tier 2 (YouTube IFrame WKWebView): videoId=\(videoId) startTime=\(String(format: "%.1f", iframeCurrentTime))s")
     }
@@ -344,6 +350,7 @@ final class SyncedVideoController {
         activeWebView = nil
         iframeIsReady = false
         backend = .avPlayer
+        updateDisplaySleepAssertion(shouldPreventSleep: isPlaying)
         selectedStream = option
         isLoading = true
 
@@ -446,6 +453,30 @@ final class SyncedVideoController {
         backend = .none
         isLoading = false
         errorMessage = "Video stream failed to play."
+    }
+
+    private func updateDisplaySleepAssertion(shouldPreventSleep: Bool) {
+        guard shouldPreventSleep != isPreventingDisplaySleep else { return }
+        if shouldPreventSleep {
+            var assertionID: IOPMAssertionID = 0
+            let reason = "Sur Music is playing a music video" as CFString
+            let result = IOPMAssertionCreateWithName(
+                kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
+                IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                reason,
+                &assertionID
+            )
+            if result == kIOReturnSuccess {
+                displaySleepAssertionID = assertionID
+                isPreventingDisplaySleep = true
+            }
+        } else {
+            if isPreventingDisplaySleep && displaySleepAssertionID != 0 {
+                IOPMAssertionRelease(displaySleepAssertionID)
+            }
+            displaySleepAssertionID = 0
+            isPreventingDisplaySleep = false
+        }
     }
 
     private static func prettyYouTubeQuality(_ raw: String) -> String {
