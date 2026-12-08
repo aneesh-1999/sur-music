@@ -100,10 +100,10 @@ struct ExpandedNowPlayingView: View {
 
                         // Segmented Liquid Glass Mode Switcher (Icon-Only: Artwork | Video | Lyrics | Up Next)
                         HStack(spacing: 4) {
-                            ForEach(PanelMode.allCases, id: \.self) { mode in
+                            ForEach(PanelMode.allCases.filter { $0 != .artwork }, id: \.self) { mode in
                                 Button {
                                     withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
-                                        selectedMode = mode
+                                        selectedMode = (selectedMode == mode) ? .artwork : mode
                                     }
                                 } label: {
                                     Image(systemName: modeIcon(mode))
@@ -380,6 +380,16 @@ struct ExpandedNowPlayingView: View {
         .background {
             if selectedMode == .video {
                 SyncedVideoClockBridge(player: player, videoController: videoController)
+            }
+        }
+        .onAppear {
+            if selectedMode == .video {
+                videoController.loadIfNeeded(
+                    for: player.currentTrack,
+                    currentTime: player.currentTime,
+                    isPlaying: player.isPlaying,
+                    rate: player.playbackRate
+                )
             }
         }
         .onChange(of: selectedMode) { _, mode in

@@ -759,6 +759,10 @@ struct OnlineBrowseView: View {
                 }
             }
         }
+        .background {
+            homeArtworkBackdrop
+                .ignoresSafeArea()
+        }
         .onChange(of: isActiveTab) { _, active in
             if !active {
                 voiceRecognizer.stopListening()
@@ -797,19 +801,13 @@ struct OnlineBrowseView: View {
                             .foregroundStyle(isSelected ? .white : .primary)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 7)
-                            .background(
-                                Group {
-                                    if isSelected {
-                                        Capsule().fill(Color.appleMusicRed.gradient)
-                                    } else {
-                                        Capsule().fill(.ultraThinMaterial)
-                                    }
+                            .background {
+                                if isSelected {
+                                    Capsule().fill(Color.appleMusicRed.gradient)
                                 }
-                            )
-                            .overlay(
-                                Capsule()
-                                    .stroke(.white.opacity(isSelected ? 0.30 : 0.12), lineWidth: 0.8)
-                            )
+                            }
+                            .liquidGlass(in: Capsule(), interactive: true)
+                            .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                 }
@@ -947,11 +945,18 @@ struct OnlineBrowseView: View {
                     )
                     Spacer()
                     if let onOpenHistory {
-                        Button("See All") {
+                        Button {
                             onOpenHistory()
+                        } label: {
+                            Text("See All")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.primary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 5)
+                                .liquidGlass(in: Capsule(), interactive: true)
+                                .contentShape(Capsule())
                         }
-                        .buttonStyle(.link)
-                        .foregroundStyle(Color.appleMusicRed)
+                        .buttonStyle(.plain)
                     }
                 }
 
@@ -1001,6 +1006,30 @@ struct OnlineBrowseView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private var homeArtworkBackdrop: some View {
+        let seedTrack = player.currentTrack ?? personalizedFeed?.quickPicks.first ?? sections?.trending.first
+        ZStack {
+            if let seedTrack {
+                ArtworkView(data: seedTrack.artworkData, artworkURL: seedTrack.artworkURL, cornerRadius: 0)
+                    .scaleEffect(1.35)
+                    .blur(radius: 95)
+                    .saturation(1.35)
+                    .opacity(0.32)
+            }
+            LinearGradient(
+                colors: [
+                    Color.appleMusicRed.opacity(0.10),
+                    Color(nsColor: .windowBackgroundColor).opacity(0.58),
+                    Color(nsColor: .windowBackgroundColor).opacity(0.76)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+        .animation(.easeInOut(duration: 0.65), value: seedTrack?.id)
     }
 
     private func loadHome(silent: Bool = false) async {

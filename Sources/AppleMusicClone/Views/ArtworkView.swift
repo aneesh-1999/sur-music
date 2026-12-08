@@ -10,43 +10,47 @@ extension Color {
 }
 
 extension View {
-    /// Applies a pure SwiftUI Liquid Glass material with specular rim highlights and inner refraction.
-    /// Avoids AppKit NSGlassEffectView wrappers so NSTextField focus and button hit-testing
-    /// remain 100% responsive across tab switches.
+    /// Uses SwiftUI's native Liquid Glass (`glassEffect`) on macOS 26+, falling back to
+    /// `ultraThinMaterial` with specular rim highlights on macOS 14 and 15.
+    @ViewBuilder
     func liquidGlass<S: InsettableShape>(in shape: S, interactive: Bool = false) -> some View {
-        self
-            .background {
-                ZStack {
-                    shape.fill(.ultraThinMaterial)
-                    shape.fill(
+        if #available(macOS 26.0, *) {
+            self.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+        } else {
+            self
+                .background {
+                    ZStack {
+                        shape.fill(.ultraThinMaterial)
+                        shape.fill(
+                            LinearGradient(
+                                colors: [
+                                    .white.opacity(interactive ? 0.16 : 0.11),
+                                    .white.opacity(0.03),
+                                    .clear
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                    }
+                    .allowsHitTesting(false)
+                }
+                .overlay {
+                    shape.strokeBorder(
                         LinearGradient(
                             colors: [
-                                .white.opacity(interactive ? 0.16 : 0.11),
-                                .white.opacity(0.03),
-                                .clear
+                                .white.opacity(interactive ? 0.48 : 0.38),
+                                .white.opacity(0.14),
+                                .white.opacity(0.06)
                             ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
-                        )
+                        ),
+                        lineWidth: 0.85
                     )
+                    .allowsHitTesting(false)
                 }
-                .allowsHitTesting(false)
-            }
-            .overlay {
-                shape.strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            .white.opacity(interactive ? 0.48 : 0.38),
-                            .white.opacity(0.14),
-                            .white.opacity(0.06)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 0.85
-                )
-                .allowsHitTesting(false)
-            }
+        }
     }
 }
 

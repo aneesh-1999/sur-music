@@ -37,7 +37,32 @@ actor JioSaavnService {
         return URLSession(configuration: cfg)
     }()
 
+    enum CachedLookup: Sendable {
+        case hit((url: URL, headers: [String: String]))
+        case miss
+        case none
+    }
+
     private var cache: [String: (url: URL, headers: [String: String])] = [:]
+    private var missCache: [String: Date] = [:]
+    private let missTTL: TimeInterval = 300
+
+    func cachedLookup(title: String, artist: String) -> CachedLookup {
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanTitle.isEmpty, !cleanArtist.isEmpty else { return .miss }
+        let cacheKey = "\(norm(cleanTitle))|\(norm(cleanArtist))"
+        if let hit = cache[cacheKey] {
+            return .hit(hit)
+        }
+        if let expiry = missCache[cacheKey] {
+            if expiry > Date() {
+                return .miss
+            }
+            missCache.removeValue(forKey: cacheKey)
+        }
+        return .none
+    }
 
     func resolveStream(
         title: String,
@@ -52,6 +77,9 @@ actor JioSaavnService {
         let cacheKey = "\(norm(cleanTitle))|\(norm(cleanArtist))"
         if let hit = cache[cacheKey] {
             return hit
+        }
+        if let expiry = missCache[cacheKey], expiry > Date() {
+            return nil
         }
 
         let expectedSecs = expectedDuration > 0 ? Int(expectedDuration.rounded()) : nil
@@ -79,7 +107,12 @@ actor JioSaavnService {
             }
         }
 
-        guard let match = candidate else { return nil }
+        guard let match = candidate else {
+            if !Task.isCancelled {
+                missCache[cacheKey] = Date().addingTimeInterval(missTTL)
+            }
+            return nil
+        }
         let details = await fetchSongDetails(songID: match.id) ?? match.song
 
         let encrypted = infoValue(in: details, key: "encrypted_media_url")
@@ -96,13 +129,22 @@ actor JioSaavnService {
             rawURLString = nil
         }
 
-        guard let rawURL = rawURLString else { return nil }
+        guard let rawURL = rawURLString else {
+            if !Task.isCancelled {
+                missCache[cacheKey] = Date().addingTimeInterval(missTTL)
+            }
+            return nil
+        }
         let supports320 = infoValue(in: details, key: "320kbps").caseInsensitiveCompare("true") == .orderedSame
         guard let finalURL = selectRendition(from: rawURL, supports320: supports320) else {
+            if !Task.isCancelled {
+                missCache[cacheKey] = Date().addingTimeInterval(missTTL)
+            }
             return nil
         }
 
         let result = (url: finalURL, headers: headers)
+        missCache.removeValue(forKey: cacheKey)
         cache[cacheKey] = result
         return result
     }

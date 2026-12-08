@@ -28,7 +28,7 @@ final class SyncedVideoController {
     private var resolvedVideoId: String?
     private var introOffsetSeconds: TimeInterval = 0
     private var expectedDuration: TimeInterval = 0
-    private var loadedTrackKey: String?
+    fileprivate(set) var loadedTrackKey: String?
     private var loadTask: Task<Void, Never>?
     private var statusObserver: NSKeyValueObservation?
     private var failedStreamIDs: Set<Int> = []
@@ -515,8 +515,9 @@ struct YouTubeIFramePlayerView: NSViewRepresentable {
         context.coordinator.controller = controller
         controller.activeWebView = nsView
         controller.updateWebViewMousePolicy()
-        if context.coordinator.loadedVideoId != videoId {
-            context.coordinator.loadVideo(videoId: videoId)
+        let currentKey = controller.loadedTrackKey ?? videoId
+        if context.coordinator.loadedVideoId != videoId || context.coordinator.loadedTrackKey != currentKey {
+            context.coordinator.loadVideo(videoId: videoId, trackKey: currentKey)
         }
     }
 
@@ -530,15 +531,18 @@ struct YouTubeIFramePlayerView: NSViewRepresentable {
         var controller: SyncedVideoController
         weak var webView: NonInteractiveIFrameWebView?
         var loadedVideoId: String
+        var loadedTrackKey: String
         private var didSendActivationClick = false
 
         init(controller: SyncedVideoController, videoId: String) {
             self.controller = controller
             self.loadedVideoId = videoId
+            self.loadedTrackKey = controller.loadedTrackKey ?? videoId
         }
 
-        func loadVideo(videoId: String) {
+        func loadVideo(videoId: String, trackKey: String? = nil) {
             loadedVideoId = videoId
+            loadedTrackKey = trackKey ?? controller.loadedTrackKey ?? videoId
             didSendActivationClick = false
             guard let webView else { return }
 

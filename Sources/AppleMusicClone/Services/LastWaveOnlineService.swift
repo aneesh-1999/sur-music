@@ -951,18 +951,138 @@ actor LastWaveOnlineService {
         duration: TimeInterval = 0,
         preferJioSaavn: Bool = false
     ) async throws -> (url: URL, headers: [String: String]) {
-        if preferJioSaavn,
-           let title, !title.isEmpty,
-           let artist, !artist.isEmpty,
-           let saavnHit = await JioSaavnService.shared.resolveStream(
-               title: title,
-               artist: artist,
-               album: album ?? "",
-               expectedDuration: duration
-           ) {
-            return saavnHit
+        let resolveStart = CFAbsoluteTimeGetCurrent()
+        let cleanTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let cleanArtist = artist?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let canTrySaavn = preferJioSaavn && !cleanTitle.isEmpty && !cleanArtist.isEmpty
+
+        // 1. Check caches first (zero network latency)
+        var saavnLookup: JioSaavnService.CachedLookup = .miss
+        if canTrySaavn {
+            saavnLookup = await JioSaavnService.shared.cachedLookup(title: cleanTitle, artist: cleanArtist)
+            if case .hit(let saavnHit) = saavnLookup {
+                let ms = Int((CFAbsoluteTimeGetCurrent() - resolveStart) * 1000)
+                print("[SurMusic Timing] resolveStream: \(ms)ms (source=JioSaavn cacheHit=true videoId=\(videoId))")
+                return saavnHit
+            }
         }
 
+        let cachedYT: (url: URL, headers: [String: String])? = {
+            if let cached = streamCache[videoId], cached.expiresAt > Date().addingTimeInterval(60) {
+                return (cached.url, cached.headers)
+            }
+            return nil
+        }()
+
+        // If JioSaavn is disabled or already known-miss, return cached YouTube immediately
+        if !canTrySaavn || { if case .miss = saavnLookup { return true }; return false }() {
+            if let cachedYT {
+                let ms = Int((CFAbsoluteTimeGetCurrent() - resolveStart) * 1000)
+                print("[SurMusic Timing] resolveStream: \(ms)ms (source=YouTube cacheHit=true videoId=\(videoId))")
+                return cachedYT
+            }
+            let ytHit = try await resolveYouTubeStream(videoId: videoId)
+            let ms = Int((CFAbsoluteTimeGetCurrent() - resolveStart) * 1000)
+            print("[SurMusic Timing] resolveStream: \(ms)ms (source=YouTube cacheHit=false videoId=\(videoId))")
+            return ytHit
+        }
+
+        // 2. Parallel race: JioSaavn vs YouTube (use JioSaavn if it returns within ~1s, else whichever valid stream is available first)
+        enum RaceEvent: Sendable {
+            case saavn((url: URL, headers: [String: String])?)
+            case youtube(Result<(url: URL, headers: [String: String]), Error>)
+            case graceExpired
+        }
+
+        let (eventStream, continuation) = AsyncStream<RaceEvent>.makeStream()
+        let expectedAlbum = album ?? ""
+
+        let saavnTask = Task {
+            let hit = await JioSaavnService.shared.resolveStream(
+                title: cleanTitle,
+                artist: cleanArtist,
+                album: expectedAlbum,
+                expectedDuration: duration
+            )
+            continuation.yield(.saavn(hit))
+        }
+
+        let ytTask = Task {
+            if let cachedYT {
+                continuation.yield(.youtube(.success(cachedYT)))
+                return
+            }
+            do {
+                let hit = try await self.resolveYouTubeStream(videoId: videoId)
+                continuation.yield(.youtube(.success(hit)))
+            } catch {
+                continuation.yield(.youtube(.failure(error)))
+            }
+        }
+
+        let graceTask = Task {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            continuation.yield(.graceExpired)
+        }
+
+        defer {
+            continuation.finish()
+        }
+
+        var saavnDone = false
+        var ytResult: Result<(url: URL, headers: [String: String]), Error>?
+
+        for await event in eventStream {
+            switch event {
+            case .saavn(let hit):
+                saavnDone = true
+                if let hit {
+                    ytTask.cancel()
+                    graceTask.cancel()
+                    let ms = Int((CFAbsoluteTimeGetCurrent() - resolveStart) * 1000)
+                    print("[SurMusic Timing] resolveStream: \(ms)ms (source=JioSaavn cacheHit=false videoId=\(videoId))")
+                    return hit
+                }
+                if let ytResult {
+                    graceTask.cancel()
+                    let ytHit = try ytResult.get()
+                    let ms = Int((CFAbsoluteTimeGetCurrent() - resolveStart) * 1000)
+                    print("[SurMusic Timing] resolveStream: \(ms)ms (source=YouTube cacheHit=\(cachedYT != nil) videoId=\(videoId))")
+                    return ytHit
+                }
+
+            case .youtube(let res):
+                ytResult = res
+                switch res {
+                case .success(let ytHit):
+                    if saavnDone || (CFAbsoluteTimeGetCurrent() - resolveStart) >= 1.0 {
+                        saavnTask.cancel()
+                        graceTask.cancel()
+                        let ms = Int((CFAbsoluteTimeGetCurrent() - resolveStart) * 1000)
+                        print("[SurMusic Timing] resolveStream: \(ms)ms (source=YouTube cacheHit=\(cachedYT != nil) videoId=\(videoId))")
+                        return ytHit
+                    }
+                case .failure(let err):
+                    if saavnDone {
+                        graceTask.cancel()
+                        throw err
+                    }
+                }
+
+            case .graceExpired:
+                if case .success(let ytHit) = ytResult {
+                    saavnTask.cancel()
+                    let ms = Int((CFAbsoluteTimeGetCurrent() - resolveStart) * 1000)
+                    print("[SurMusic Timing] resolveStream: \(ms)ms (source=YouTube graceTimeout=1s cacheHit=\(cachedYT != nil) videoId=\(videoId))")
+                    return ytHit
+                }
+            }
+        }
+
+        throw OnlineError.noStreamFound
+    }
+
+    private func resolveYouTubeStream(videoId: String) async throws -> (url: URL, headers: [String: String]) {
         if let cached = streamCache[videoId], cached.expiresAt > Date().addingTimeInterval(60) {
             return (cached.url, cached.headers)
         }

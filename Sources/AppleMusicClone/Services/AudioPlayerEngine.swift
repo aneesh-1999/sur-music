@@ -719,7 +719,14 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
         }
     }
 
+    private var pendingPlaybackStartTime: CFAbsoluteTime?
+    private var loggedFirstAudibleForCurrentTrack = false
+
     private func startOnlinePlayback(of track: Track, videoId: String) {
+        let playStart = CFAbsoluteTimeGetCurrent()
+        pendingPlaybackStartTime = playStart
+        loggedFirstAudibleForCurrentTrack = false
+
         // Instant path: if AVPlayerItem was already pre-warmed, start immediately with zero resolve delay!
         if let preloaded = preloadedItems.removeValue(forKey: videoId) {
             let player = AVPlayer(playerItem: preloaded.item)
@@ -744,6 +751,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
             }
             self.updateNowPlayingInfo()
             self.onTrackPlayed?(track)
+            print("[SurMusic Timing] preloadedItem instant start: \(Int((CFAbsoluteTimeGetCurrent() - playStart) * 1000))ms track=\"\(track.title)\"")
             return
         }
 
@@ -753,6 +761,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
         streamResolveTask = Task { [weak self] in
             do {
                 let preferSaavn = AppPreferences.shared.jiosaavnEnabled
+                let resolveStart = CFAbsoluteTimeGetCurrent()
                 let resolved: (url: URL, headers: [String: String])
                 do {
                     resolved = try await LastWaveOnlineService.shared.resolveStream(
@@ -776,6 +785,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                         preferJioSaavn: preferSaavn
                     )
                 }
+                let resolveMs = Int((CFAbsoluteTimeGetCurrent() - resolveStart) * 1000)
                 guard !Task.isCancelled, let self, self.currentTrack?.id == track.id else { return }
 
                 let asset = AVURLAsset(
@@ -784,7 +794,10 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                 )
                 let item = AVPlayerItem(asset: asset)
                 item.preferredForwardBufferDuration = 2.5
+                let mixStart = CFAbsoluteTimeGetCurrent()
                 item.audioMix = await EqualizerEngine.shared.makeAudioMix(for: asset)
+                let mixMs = Int((CFAbsoluteTimeGetCurrent() - mixStart) * 1000)
+                print("[SurMusic Timing] track=\"\(track.title)\" resolveStream=\(resolveMs)ms makeAudioMix=\(mixMs)ms quality=\(self.qualityLabel(for: resolved.url, track: track, localURL: nil))")
                 let player = AVPlayer(playerItem: item)
                 player.volume = self.targetPlayerVolume * self.incomingFadeMultiplier
                 player.automaticallyWaitsToMinimizeStalling = false
@@ -853,7 +866,14 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                 switch status {
                 case .waitingToPlayAtSpecifiedRate:
                     self.isLoadingStream = true
-                case .playing, .paused:
+                case .playing:
+                    self.isLoadingStream = false
+                    if !self.loggedFirstAudibleForCurrentTrack, let start = self.pendingPlaybackStartTime {
+                        self.loggedFirstAudibleForCurrentTrack = true
+                        let totalMs = Int((CFAbsoluteTimeGetCurrent() - start) * 1000)
+                        print("[SurMusic Timing] firstAudiblePlayback=\(totalMs)ms track=\"\(self.currentTrack?.title ?? "")\"")
+                    }
+                case .paused:
                     self.isLoadingStream = false
                 @unknown default:
                     self.isLoadingStream = false
