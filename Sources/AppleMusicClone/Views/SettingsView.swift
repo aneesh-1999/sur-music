@@ -185,6 +185,20 @@ struct SettingsView: View {
 
                         Divider().opacity(0.4)
 
+                        Toggle(isOn: $preferences.jiosaavnEnabled) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("JioSaavn 320 kbps Streaming")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text("Play songs from JioSaavn at 320 kbps before falling back to YouTube Music")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .toggleStyle(.switch)
+                        .tint(Color.appleMusicRed)
+
+                        Divider().opacity(0.4)
+
                         Toggle(isOn: $preferences.lyricsWordByWord) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Word-by-Word Karaoke")
@@ -709,31 +723,29 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var updateActionButton: some View {
-        switch updater.state {
-        case .checking, .downloading:
+        if updater.isChecking || updater.isDownloading {
             HStack(spacing: 8) {
                 MusicWaveformBars(barCount: 3, width: 2.5, maxHeight: 12)
-                Text(updater.state == .downloading ? "Downloading..." : "Checking...")
+                Text(updater.isDownloading ? "Updating \(Int(updater.downloadProgress * 100))%..." : "Checking...")
                     .font(.system(size: 12, weight: .semibold))
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 7)
             .liquidGlass(in: Capsule())
-
-        case .updateAvailable(let latest, let releaseURL, let dmgURL):
+        } else if let release = updater.availableUpdate {
             Button {
-                Task { await updater.downloadUpdate(dmgURL: dmgURL, fallbackURL: releaseURL) }
+                Task { await updater.installAvailableUpdate() }
             } label: {
-                Label("Update to \(latest)", systemImage: "arrow.down.circle.fill")
+                Label("Update to v\(release.version)", systemImage: "arrow.down.circle.fill")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
                     .background(Color.appleMusicRed.gradient, in: Capsule())
+                    .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-
-        default:
+        } else {
             Button {
                 Task { await updater.checkForUpdates() }
             } label: {
@@ -743,6 +755,7 @@ struct SettingsView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
                     .background(Color.appleMusicRed.gradient, in: Capsule())
+                    .contentShape(Capsule())
             }
             .buttonStyle(.plain)
         }
@@ -750,30 +763,29 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var updateStatusBanner: some View {
-        switch updater.state {
-        case .upToDate(let current):
-            Label("Sur Music is up to date (\(current)).", systemImage: "checkmark.circle.fill")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.green)
-        case .updateAvailable(let latest, let releaseURL, _):
+        if updater.isDownloading {
+            VStack(alignment: .leading, spacing: 6) {
+                ProgressView(value: updater.downloadProgress)
+                    .tint(Color.appleMusicRed)
+                if let msg = updater.statusMessage {
+                    Text(msg)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } else if let release = updater.availableUpdate {
             HStack {
-                Label("New version \(latest) is available on GitHub.", systemImage: "sparkles")
+                Label("New version v\(release.version) is available on GitHub.", systemImage: "sparkles")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Color.appleMusicRed)
                 Spacer()
-                Link("Release Notes", destination: releaseURL)
+                Link("Release Notes", destination: release.htmlURL)
                     .font(.caption.weight(.semibold))
             }
-        case .downloaded(let fileURL):
-            Label("Downloaded update to \(fileURL.lastPathComponent). Drag Sur Music.app to Applications.", systemImage: "checkmark.circle.fill")
+        } else if let msg = updater.statusMessage {
+            Label(msg, systemImage: msg.localizedCaseInsensitiveContains("failed") || msg.localizedCaseInsensitiveContains("no ") ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.green)
-        case .error(let msg):
-            Label(msg, systemImage: "exclamationmark.triangle.fill")
-                .font(.caption)
-                .foregroundStyle(.red)
-        default:
-            EmptyView()
+                .foregroundStyle(msg.localizedCaseInsensitiveContains("failed") ? .red : .green)
         }
     }
 

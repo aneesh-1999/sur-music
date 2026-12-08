@@ -37,21 +37,11 @@ struct ExpandedNowPlayingView: View {
                 // Animated multi-layer blurred album artwork + live Motion Canvas backdrop
                 if let track = player.currentTrack {
                     ZStack {
-                        ZStack {
-                            ArtworkView(data: track.artworkData, artworkURL: track.artworkURL, cornerRadius: 0)
-                                .blur(radius: 85)
-                                .saturation(1.7)
-                                .scaleEffect(animateBackdrop ? 1.38 : 1.2)
-                                .rotationEffect(.degrees(animateBackdrop ? 10 : -8))
-
-                            ArtworkView(data: track.artworkData, artworkURL: track.artworkURL, cornerRadius: 0)
-                                .blur(radius: 110)
-                                .saturation(1.9)
-                                .opacity(0.55)
-                                .scaleEffect(animateBackdrop ? 1.15 : 1.35)
-                                .offset(x: animateBackdrop ? 55 : -55, y: animateBackdrop ? -35 : 35)
-                        }
-                        .drawingGroup()
+                        ArtworkView(data: track.artworkData, artworkURL: track.artworkURL, cornerRadius: 0)
+                            .blur(radius: 64)
+                            .saturation(1.6)
+                            .scaleEffect(animateBackdrop ? 1.24 : 1.12)
+                            .drawingGroup()
 
                         if preferences.animatedCanvasEnabled,
                            let bgCanvasURL = canvasAsset?.wideURL ?? canvasAsset?.primaryURL {
@@ -60,9 +50,9 @@ struct ExpandedNowPlayingView: View {
                                 isPlaying: player.isPlaying,
                                 cornerRadius: 0
                             )
-                            .blur(radius: 28)
-                            .saturation(1.4)
-                            .scaleEffect(1.08)
+                            .blur(radius: 24)
+                            .saturation(1.35)
+                            .scaleEffect(1.06)
                             .opacity(0.85)
                         }
                     }
@@ -213,6 +203,7 @@ struct ExpandedNowPlayingView: View {
                                             .foregroundStyle(.white)
                                             .frame(width: 34, height: 34)
                                             .liquidGlass(in: Circle(), interactive: true)
+                                            .contentShape(Circle())
                                     }
                                     .buttonStyle(.plain)
                                     .help("Go to Artist")
@@ -225,6 +216,7 @@ struct ExpandedNowPlayingView: View {
                                             .foregroundStyle(showPlaylistPopover ? Color.appleMusicRed : .white)
                                             .frame(width: 34, height: 34)
                                             .liquidGlass(in: Circle(), interactive: true)
+                                            .contentShape(Circle())
                                     }
                                     .buttonStyle(.plain)
                                     .help("Add to Playlist")
@@ -252,6 +244,7 @@ struct ExpandedNowPlayingView: View {
                                             }
                                             .frame(width: 34, height: 34)
                                             .liquidGlass(in: Circle(), interactive: true)
+                                            .contentShape(Circle())
                                         }
                                         .buttonStyle(.plain)
                                         .help(isDownloaded ? "Downloaded" : "Download")
@@ -270,6 +263,7 @@ struct ExpandedNowPlayingView: View {
                                             .foregroundStyle(isFav ? Color.appleMusicRed : .white)
                                             .frame(width: 34, height: 34)
                                             .liquidGlass(in: Circle(), interactive: true)
+                                            .contentShape(Circle())
                                     }
                                     .buttonStyle(.plain)
                                     .help("Favorite")
@@ -306,6 +300,7 @@ struct ExpandedNowPlayingView: View {
                                         .padding(.vertical, 8)
                                         .frame(width: max(artSize, 320))
                                         .liquidGlass(in: Capsule(), interactive: true)
+                                        .contentShape(Capsule())
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -380,6 +375,11 @@ struct ExpandedNowPlayingView: View {
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
             }
         }
+        .background {
+            if selectedMode == .video {
+                SyncedVideoClockBridge(player: player, videoController: videoController)
+            }
+        }
         .onChange(of: selectedMode) { _, mode in
             if mode == .video {
                 videoController.loadIfNeeded(
@@ -400,16 +400,6 @@ struct ExpandedNowPlayingView: View {
                     isPlaying: player.isPlaying,
                     rate: player.playbackRate
                 )
-            }
-        }
-        .onChange(of: player.currentTime) { _, newTime in
-            if selectedMode == .video {
-                videoController.sync(to: newTime, isPlaying: player.isPlaying, rate: player.playbackRate)
-            }
-        }
-        .onChange(of: player.isPlaying) { _, playing in
-            if selectedMode == .video {
-                videoController.sync(to: player.currentTime, isPlaying: playing, rate: player.playbackRate, forceSeek: true)
             }
         }
         .onDisappear {
@@ -620,5 +610,23 @@ struct ExpandedNowPlayingView: View {
                 }
             }
         }
+    }
+}
+
+/// Only mounted when Video mode is active so `player.currentTime` never triggers backdrop redraws.
+private struct SyncedVideoClockBridge: View {
+    @Bindable var player: AudioPlayerEngine
+    var videoController: SyncedVideoController
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .allowsHitTesting(false)
+            .onChange(of: player.currentTime) { _, newTime in
+                videoController.sync(to: newTime, isPlaying: player.isPlaying, rate: player.playbackRate)
+            }
+            .onChange(of: player.isPlaying) { _, playing in
+                videoController.sync(to: player.currentTime, isPlaying: playing, rate: player.playbackRate, forceSeek: true)
+            }
     }
 }

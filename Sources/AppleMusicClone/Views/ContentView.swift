@@ -64,6 +64,7 @@ struct ContentView: View {
                                     .foregroundStyle(.primary)
                                     .frame(width: 34, height: 34)
                                     .liquidGlass(in: Circle(), interactive: true)
+                                    .contentShape(Circle())
                             }
                             .buttonStyle(.plain)
                             .padding(.leading, 16)
@@ -99,6 +100,59 @@ struct ContentView: View {
                     .zIndex(200)
                     .transition(.opacity)
             }
+
+            if let update = AppUpdaterService.shared.availableUpdate {
+                VStack {
+                    HStack {
+                        Spacer()
+                        HStack(spacing: 12) {
+                            Image(systemName: "arrow.down.app.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Color.appleMusicRed)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Update Available · v\(update.version)")
+                                    .font(.system(size: 12.5, weight: .bold))
+                                Text("Ready to download & install")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Button {
+                                Task { await AppUpdaterService.shared.installAvailableUpdate() }
+                            } label: {
+                                Text(AppUpdaterService.shared.isDownloading ? "Updating…" : "Update")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(Color.appleMusicRed.gradient, in: Capsule())
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(AppUpdaterService.shared.isDownloading)
+
+                            Button {
+                                AppUpdaterService.shared.dismissUpdateBanner()
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 22, height: 22)
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .liquidGlass(in: Capsule())
+                        .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
+                    }
+                    .padding(.top, 14)
+                    .padding(.trailing, 18)
+                    Spacer()
+                }
+                .zIndex(150)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
         }
         .frame(minWidth: 980, minHeight: 640)
         .preferredColorScheme(preferences.surfaceStyle.colorScheme)
@@ -110,6 +164,7 @@ struct ContentView: View {
             handleFileDrop(providers)
         }
         .onAppear {
+            AppUpdaterService.shared.checkForUpdatesOnLaunch()
             if let lastTrack = library.recentlyPlayed.first {
                 player.restoreLastPlayedTrack(lastTrack)
             }

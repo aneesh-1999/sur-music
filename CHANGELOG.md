@@ -2,7 +2,14 @@
 
 All notable releases of **Sur Music** for macOS are documented in this file.
 
-## v1.1.0 — Latest
+## v1.2.0 — Latest
+
+- **320k High-Quality Audio Streaming**: Added 320kbps AAC/M4A streaming with strict title & artist match verification and automatic YouTube Music fallback when a track doesn't match.
+- **Floating Mini-Player Quality Badge**: Displays live stream quality (`320k`, `160k`, `AAC`) cleanly in the floating mini-player bar.
+- **Performance & Button Responsiveness**: Fixed click/tap hit-testing issues across Liquid Glass buttons and optimized macOS UI responsiveness.
+- **In-App Updater & Notifications**: Checks GitHub releases on launch, sends native macOS update notifications, and supports one-click in-app update & relaunch.
+
+## v1.1.0
 
 - **Word-by-Word Karaoke Lyrics**: Smooth 60fps word-by-word highlighting powered by LRCLIB synced timestamps.
 - **Optimized Now Playing Video**: Eliminated seek-thrashing and buffering stalls for smooth synced video playback.

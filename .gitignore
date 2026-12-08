@@ -13,6 +13,7 @@ Sur Music.app/
 # Logs & temporary files
 *.log
 *.tmp
+graphify-out/
 
 # Internal notes & analysis docs (keep only README.md & CHANGELOG.md)
 *.md

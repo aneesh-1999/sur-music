@@ -943,7 +943,26 @@ actor LastWaveOnlineService {
 
     // MARK: - Stream Resolution (LastWave Direct Clients)
 
-    func resolveStream(videoId: String) async throws -> (url: URL, headers: [String: String]) {
+    func resolveStream(
+        videoId: String,
+        title: String? = nil,
+        artist: String? = nil,
+        album: String? = nil,
+        duration: TimeInterval = 0,
+        preferJioSaavn: Bool = false
+    ) async throws -> (url: URL, headers: [String: String]) {
+        if preferJioSaavn,
+           let title, !title.isEmpty,
+           let artist, !artist.isEmpty,
+           let saavnHit = await JioSaavnService.shared.resolveStream(
+               title: title,
+               artist: artist,
+               album: album ?? "",
+               expectedDuration: duration
+           ) {
+            return saavnHit
+        }
+
         if let cached = streamCache[videoId], cached.expiresAt > Date().addingTimeInterval(60) {
             return (cached.url, cached.headers)
         }

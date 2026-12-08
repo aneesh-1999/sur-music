@@ -110,6 +110,7 @@ final class AppPreferences {
         static let lyricsWordByWord = "surmusic.lyricsWordByWord"
         static let lastPlaybackTrackKey = "surmusic.lastPlaybackTrackKey"
         static let lastPlaybackTime = "surmusic.lastPlaybackTime"
+        static let jiosaavnEnabled = "surmusic.jiosaavnEnabled"
     }
 
     var lyricsAutoScroll: Bool {
@@ -133,6 +134,12 @@ final class AppPreferences {
     var animatedCanvasEnabled: Bool {
         didSet {
             UserDefaults.standard.set(animatedCanvasEnabled, forKey: Keys.animatedCanvasEnabled)
+        }
+    }
+
+    var jiosaavnEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(jiosaavnEnabled, forKey: Keys.jiosaavnEnabled)
         }
     }
 
@@ -246,6 +253,12 @@ final class AppPreferences {
             self.animatedCanvasEnabled = UserDefaults.standard.bool(forKey: Keys.animatedCanvasEnabled)
         } else {
             self.animatedCanvasEnabled = true
+        }
+
+        if UserDefaults.standard.object(forKey: Keys.jiosaavnEnabled) != nil {
+            self.jiosaavnEnabled = UserDefaults.standard.bool(forKey: Keys.jiosaavnEnabled)
+        } else {
+            self.jiosaavnEnabled = true
         }
 
         if UserDefaults.standard.object(forKey: Keys.crossfadeSeconds) != nil {

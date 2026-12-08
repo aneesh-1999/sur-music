@@ -162,6 +162,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
     private(set) var isLoadingStream: Bool = false
     private(set) var currentTime: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
+    private(set) var activeQualityLabel: String = ""
 
     var volume: Float = 0.85 {
         didSet {
@@ -235,12 +236,13 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
     private var streamResolveTask: Task<Void, Never>?
     private var relatedFetchTask: Task<Void, Never>?
     private var prewarmTask: Task<Void, Never>?
-    private var preloadedItems: [String: (item: AVPlayerItem, duration: TimeInterval)] = [:]
+    private var preloadedItems: [String: (item: AVPlayerItem, duration: TimeInterval, qualityLabel: String)] = [:]
 
     // Crossfade state
     private var outgoingAVPlayer: AVPlayer?
     private var outgoingAudioPlayer: AVAudioPlayer?
     private var crossfadeTask: Task<Void, Never>?
+    private var isSeeking = false
     private var isCrossfadeTriggeredForCurrentTrack: Bool = false
     private var incomingFadeMultiplier: Float = 1.0
 
@@ -502,8 +504,14 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
     func seek(to time: TimeInterval) {
         let clamped = min(max(time, 0), duration)
         if let avPlayer {
+            isSeeking = true
             let cmTime = CMTime(seconds: clamped, preferredTimescale: 600)
-            avPlayer.seek(to: cmTime)
+            let tol = CMTime(seconds: 0.1, preferredTimescale: 600)
+            avPlayer.seek(to: cmTime, toleranceBefore: tol, toleranceAfter: tol) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.isSeeking = false
+                }
+            }
         }
         audioPlayer?.currentTime = clamped
         currentTime = clamped
@@ -642,6 +650,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
             player.play()
 
             audioPlayer = player
+            activeQualityLabel = qualityLabel(for: nil, track: track, localURL: fileURL)
             duration = player.duration > 0 ? player.duration : track.duration
             isPlaying = true
             isLoadingStream = false
@@ -677,7 +686,15 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                     continue
                 }
 
-                if let resolved = try? await LastWaveOnlineService.shared.resolveStream(videoId: videoId) {
+                let preferSaavn = AppPreferences.shared.jiosaavnEnabled
+                if let resolved = try? await LastWaveOnlineService.shared.resolveStream(
+                    videoId: videoId,
+                    title: track.title,
+                    artist: track.artist,
+                    album: track.album,
+                    duration: track.duration,
+                    preferJioSaavn: preferSaavn
+                ) {
                     guard !Task.isCancelled, let self else { return }
                     let asset = AVURLAsset(
                         url: resolved.url,
@@ -691,7 +708,8 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                     let item = AVPlayerItem(asset: asset)
                     item.preferredForwardBufferDuration = 3.0
                     item.audioMix = await EqualizerEngine.shared.makeAudioMix(for: asset)
-                    self.preloadedItems[videoId] = (item, safeDur)
+                    let qLabel = self.qualityLabel(for: resolved.url, track: track, localURL: nil)
+                    self.preloadedItems[videoId] = (item, safeDur, qLabel)
                     if self.preloadedItems.count > 4 {
                         let keepIDs = Set(self.upNext.prefix(3).compactMap(\.videoId))
                         self.preloadedItems = self.preloadedItems.filter { keepIDs.contains($0.key) }
@@ -720,6 +738,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
 
             self.isLoadingStream = false
             self.isPlaying = true
+            self.activeQualityLabel = preloaded.qualityLabel
             if preloaded.duration > 0 {
                 self.duration = preloaded.duration
             }
@@ -733,14 +752,29 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
 
         streamResolveTask = Task { [weak self] in
             do {
+                let preferSaavn = AppPreferences.shared.jiosaavnEnabled
                 let resolved: (url: URL, headers: [String: String])
                 do {
-                    resolved = try await LastWaveOnlineService.shared.resolveStream(videoId: videoId)
+                    resolved = try await LastWaveOnlineService.shared.resolveStream(
+                        videoId: videoId,
+                        title: track.title,
+                        artist: track.artist,
+                        album: track.album,
+                        duration: track.duration,
+                        preferJioSaavn: preferSaavn
+                    )
                 } catch {
                     // Brief automatic retry if initial network/visitorData handshake hiccupped
                     try? await Task.sleep(nanoseconds: 250_000_000)
                     guard !Task.isCancelled else { return }
-                    resolved = try await LastWaveOnlineService.shared.resolveStream(videoId: videoId)
+                    resolved = try await LastWaveOnlineService.shared.resolveStream(
+                        videoId: videoId,
+                        title: track.title,
+                        artist: track.artist,
+                        album: track.album,
+                        duration: track.duration,
+                        preferJioSaavn: preferSaavn
+                    )
                 }
                 guard !Task.isCancelled, let self, self.currentTrack?.id == track.id else { return }
 
@@ -756,6 +790,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                 player.automaticallyWaitsToMinimizeStalling = false
 
                 self.avPlayer = player
+                self.activeQualityLabel = self.qualityLabel(for: resolved.url, track: track, localURL: nil)
                 self.attachAVPlayerObservers(to: player, item: item)
                 let resumeAt = self.consumePendingResumeTime(for: track)
                 if resumeAt > 1.0 {
@@ -789,7 +824,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
         let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
         avTimeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             Task { @MainActor [weak self] in
-                guard let self, !self.isScrubbing else { return }
+                guard let self, self.avPlayer === player, !self.isScrubbing, !self.isSeeking else { return }
                 let secs = CMTimeGetSeconds(time)
                 if secs.isFinite && secs >= 0 {
                     self.lastPlaybackClockDate = Date()
@@ -1109,5 +1144,23 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
 
         center.nowPlayingInfo = info
         center.playbackState = isPlaying ? .playing : .paused
+    }
+
+    private func qualityLabel(for resolvedURL: URL?, track: Track, localURL: URL?) -> String {
+        if let localURL {
+            let ext = localURL.pathExtension.uppercased()
+            return ext.isEmpty ? "Offline" : "Offline · \(ext)"
+        }
+        if let host = resolvedURL?.host?.lowercased(), host.contains("saavncdn.com") {
+            let abs = resolvedURL?.absoluteString ?? ""
+            if abs.contains("_320.") { return "320k" }
+            if abs.contains("_160.") { return "160k" }
+            return "AAC"
+        }
+        if track.isOnline {
+            return "AAC 256k"
+        }
+        let ext = track.url.pathExtension.uppercased()
+        return ext.isEmpty ? "Lossless" : ext
     }
 }

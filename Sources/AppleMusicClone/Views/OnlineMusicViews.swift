@@ -53,7 +53,7 @@ struct OnlineBrowseView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
+            LazyVStack(alignment: .leading, spacing: 28) {
                 // Modern Liquid Glass Home Header + Inline Search & Voice Mic
                 HStack(spacing: 16) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -111,6 +111,7 @@ struct OnlineBrowseView: View {
                             .font(.system(size: 13, weight: .semibold))
                             .frame(width: 34, height: 34)
                             .liquidGlass(in: Circle(), interactive: true)
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                     .disabled(isLoading)

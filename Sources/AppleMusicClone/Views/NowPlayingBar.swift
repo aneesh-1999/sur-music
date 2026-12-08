@@ -64,17 +64,30 @@ struct NowPlayingBar: View {
                         .buttonStyle(.plain)
                         .help("Open Now Playing")
 
-                        Button {
-                            onOpenArtist?(track)
-                        } label: {
-                            Text(track.artist)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .contentShape(Rectangle())
+                        HStack(spacing: 6) {
+                            Button {
+                                onOpenArtist?(track)
+                            } label: {
+                                Text(track.artist)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Go to Artist")
+
+                            let q = player.activeQualityLabel.isEmpty ? (track.isOnline ? "AAC 256k" : track.url.pathExtension.uppercased()) : player.activeQualityLabel
+                            if !q.isEmpty {
+                                Text(EqualizerEngine.shared.isEnabled ? "\(q) · EQ" : q)
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 1.5)
+                                    .background(Color.primary.opacity(0.08), in: Capsule())
+                                    .lineLimit(1)
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .help("Go to Artist")
                     }
                     .frame(minWidth: 100, maxWidth: 190, alignment: .leading)
 
@@ -89,6 +102,8 @@ struct NowPlayingBar: View {
                         Image(systemName: isFav ? "heart.fill" : "heart")
                             .font(.system(size: 14))
                             .foregroundStyle(isFav ? Color.appleMusicRed : .secondary)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                 } else {
@@ -138,6 +153,7 @@ struct NowPlayingBar: View {
                             .frame(width: 36, height: 36)
                             .background(Color.appleMusicRed.gradient, in: Circle())
                             .shadow(color: Color.appleMusicRed.opacity(0.4), radius: 8, y: 2)
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                     .disabled(player.currentTrack == nil)
@@ -156,26 +172,7 @@ struct NowPlayingBar: View {
                     }
                 }
 
-                HStack(spacing: 8) {
-                    Text(Track.formatTime(player.currentTime))
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 34, alignment: .trailing)
-
-                    GlassProgressBar(
-                        value: player.currentTime,
-                        total: max(player.duration, 1),
-                        accent: Color.appleMusicRed,
-                        onScrubStart: { player.beginScrubbing() },
-                        onScrubEnd: { newTime in player.endScrubbing(at: newTime) }
-                    )
-                    .frame(minWidth: 240, maxWidth: 390)
-
-                    Text(Track.formatTime(player.duration))
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 34, alignment: .leading)
-                }
+                NowPlayingBarProgressRow(player: player)
             }
             .frame(maxWidth: 470)
 
@@ -359,11 +356,40 @@ struct GlassIconButton: View {
                     Circle()
                         .fill(isHovered ? Color.primary.opacity(0.08) : Color.clear)
                 )
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .disabled(disabled)
         .onHover { isHovered = $0 }
         .help(helpText)
+    }
+}
+
+/// Isolated progress row so `player.currentTime` updates never redraw the entire NowPlayingBar.
+private struct NowPlayingBarProgressRow: View {
+    @Bindable var player: AudioPlayerEngine
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(Track.formatTime(player.currentTime))
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .frame(width: 34, alignment: .trailing)
+
+            GlassProgressBar(
+                value: player.currentTime,
+                total: max(player.duration, 1),
+                accent: Color.appleMusicRed,
+                onScrubStart: { player.beginScrubbing() },
+                onScrubEnd: { newTime in player.endScrubbing(at: newTime) }
+            )
+            .frame(minWidth: 240, maxWidth: 390)
+
+            Text(Track.formatTime(player.duration))
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .frame(width: 34, alignment: .leading)
+        }
     }
 }
 
