@@ -940,7 +940,6 @@
     <!-- 1. First talk about Sur Music -->
     <section class="hero" id="top">
       <div>
-        <div class="version-pill"><i></i><span>iOS v1.1.0 DesignSystem · macOS v1.3.0</span></div>
         <h1>Music that moves with you.</h1>
         <p class="lede">
           <strong>Sur Music</strong> is a native SwiftUI &amp; Liquid Glass music player crafted for both <strong>MacBook</strong> and <strong>iPhone</strong>. Stream without ads, sing along with word-by-word karaoke lyrics, watch synced music videos, and sculpt your sound with a real-time 10-band equalizer.
@@ -1492,37 +1491,66 @@
 
       <div class="sheet-tabs">
         <button class="chip active" type="button" data-sheet-tab="mac">macOS (v1.3.0)</button>
-        <button class="chip" type="button" data-sheet-tab="ios">iPhone / iOS (7-Day Xcode Install)</button>
+        <button class="chip" type="button" data-sheet-tab="ios">iPhone / iOS (v1.1.0)</button>
       </div>
 
       <div id="sheet-mac">
-        <p style="color:var(--muted);font-size:14.5px;margin-bottom:16px">
-          Direct universal builds for macOS 14 Sonoma or newer (Apple Silicon &amp; Intel).
-        </p>
-        <div style="display:flex;flex-wrap:wrap;gap:10px">
-          <a class="pill primary" href="https://github.com/aneesh-1999/sur-music/releases/download/v1.3.0/SurMusic-v1.3.0-macOS.dmg">Download .DMG</a>
+        <div class="note-box">
+          <strong>Requirements:</strong> A MacBook, iMac, or Mac mini running <strong>macOS 14 Sonoma or newer</strong> (works on both Apple Silicon M1–M4 and Intel Macs) and ~150 MB of free space.
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px">
+          <a class="pill primary" href="https://github.com/aneesh-1999/sur-music/releases/download/v1.3.0/SurMusic-v1.3.0-macOS.dmg">Download .DMG (v1.3.0)</a>
           <a class="pill quiet" href="https://github.com/aneesh-1999/sur-music/releases/download/v1.3.0/SurMusic-v1.3.0-macOS.zip">Download .ZIP</a>
           <a class="pill quiet" href="https://github.com/aneesh-1999/sur-music/releases">All Releases</a>
         </div>
+        <strong style="display:block;font-size:14.5px;margin-bottom:8px">Step-by-Step Install Guide</strong>
+        <ol style="padding-left:18px;font-size:13.5px;color:var(--muted);display:grid;gap:7px;margin-bottom:14px">
+          <li>Click <strong>Download .DMG (v1.3.0)</strong> above and double-click the file in your <strong>Downloads</strong> folder.</li>
+          <li>Drag the <strong>Sur Music</strong> icon into the <strong>Applications</strong> folder inside the window.</li>
+          <li>Open your <strong>Applications</strong> folder, <strong>Right-click (or Control-click) Sur Music</strong>, and choose <strong>Open</strong>, then click <strong>Open</strong> again. <em>(You only need to do this once.)</em></li>
+        </ol>
+        <p style="font-size:12.5px;color:var(--muted);margin-bottom:6px">If macOS says the app cannot be opened or is damaged, open <strong>Terminal</strong> (press <strong>⌘ + Space</strong>, type <code>Terminal</code>, press Enter) and paste this:</p>
+        <div class="code-box">xattr -cr "/Applications/Sur Music.app"</div>
       </div>
 
       <div id="sheet-ios" hidden>
         <div class="note-box">
-          <strong>Option A — Unsigned .IPA (No Xcode Needed):</strong> Download <code>SurMusic-v1.1.0-iOS-unsigned.ipa</code> and sideload it with <strong>AltStore</strong>, <strong>SideStore</strong>, or <strong>Sideloadly</strong> using your free Apple ID (7-day refresh), or <strong>TrollStore</strong> on supported iOS versions. Safari cannot install unsigned <code>.ipa</code> files directly.
+          <strong>Requirements:</strong>
+          <ul style="padding-left:18px;margin-top:6px;display:grid;gap:4px">
+            <li>An <strong>iPhone</strong> running <strong>iOS 17.0 or newer</strong> (iOS 26+ recommended for Liquid Glass).</li>
+            <li>A <strong>Mac or Windows PC</strong> + USB cable for setup.</li>
+            <li>A <strong>free Apple ID</strong> (no paid Apple Developer account required).</li>
+          </ul>
+          <p style="margin-top:8px;font-size:12.5px;opacity:0.9"><strong>Good to know:</strong> Apple does not allow installing apps directly from Safari outside the App Store. Free Apple ID installs expire every <strong>7 days</strong> — just refresh in 1 click (your playlists, stats, and downloads stay safe).</p>
         </div>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px">
-          <a class="pill primary" href="https://github.com/aneesh-1999/sur-music-ios/releases/download/v1.1.0/SurMusic-v1.1.0-iOS-unsigned.ipa">Download Unsigned .IPA (v1.1.0)</a>
+
+        <strong style="display:block;font-size:15px;margin-bottom:8px">Method 1 — Easiest (No Xcode · Mac or Windows)</strong>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <a class="pill primary" href="https://github.com/aneesh-1999/sur-music-ios/releases/download/v1.1.0/SurMusic-v1.1.0-iOS-unsigned.ipa">1. Download .IPA (v1.1.0)</a>
           <a class="pill quiet" href="https://github.com/aneesh-1999/sur-music-ios/releases/tag/v1.1.0">Release Page</a>
         </div>
-        <div class="note-box">
-          <strong>Option B — Build in Xcode (7-Day Free Apple ID):</strong> Clone the repo on your Mac, sign with your Personal Team, and press <strong>⌘R</strong>. Re-run every 7 days to renew — your playlists, stats, and downloads stay intact.
-        </div>
+        <ol style="padding-left:18px;font-size:13.5px;color:var(--muted);display:grid;gap:7px;margin-bottom:18px">
+          <li>Download the <strong>.IPA file</strong> above onto your Mac or Windows PC.</li>
+          <li>Install a free sideloading tool on your computer: <strong>Sideloadly</strong> (easiest 1-click for Mac &amp; Windows) or <strong>AltStore / SideStore</strong>.</li>
+          <li>Connect your iPhone to your computer with a cable, unlock your iPhone, and tap <strong>Trust This Computer</strong> if asked.</li>
+          <li>Open <strong>Sideloadly</strong>, drag <code>SurMusic-v1.1.0-iOS-unsigned.ipa</code> into it, type your <strong>Apple ID email</strong>, and click <strong>Start</strong>.</li>
+          <li>On your iPhone, go to <strong>Settings → General → VPN &amp; Device Management</strong>, tap your Apple ID, and tap <strong>Trust</strong>.</li>
+          <li>Open <strong>Sur Music</strong> on your Home Screen! <em>(Every 7 days, plug in or use Wi-Fi refresh to keep it active.)</em></li>
+        </ol>
+
+        <strong style="display:block;font-size:15px;margin-bottom:8px">Method 2 — Using Xcode (Mac Only)</strong>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:6px">Requires free <strong>Xcode</strong> from the Mac App Store:</p>
         <div class="code-box">git clone https://github.com/aneesh-1999/sur-music-ios.git<br/>cd sur-music-ios &amp;&amp; open SurMusicIOS.xcodeproj</div>
-        <ol style="padding-left:18px;font-size:14px;color:var(--muted);display:grid;gap:6px;margin-bottom:16px">
-          <li>Select <strong>SurMusicIOS</strong> → <strong>Signing &amp; Capabilities</strong> → choose your <strong>Personal Team</strong> and set a unique Bundle ID.</li>
-          <li>Connect your iPhone and press <strong>⌘R</strong> in Xcode.</li>
+        <ol style="padding-left:18px;font-size:13.5px;color:var(--muted);display:grid;gap:7px;margin-bottom:14px">
+          <li>In Xcode, click <strong>SurMusicIOS</strong> in the left sidebar → <strong>Signing &amp; Capabilities</strong> → select your <strong>Apple ID (Personal Team)</strong> under Team and change the Bundle Identifier (e.g. <code>com.yourname.SurMusic</code>).</li>
+          <li>Plug in your iPhone, select it at the top of Xcode, and press <strong>⌘R</strong> (Play button).</li>
           <li>On iPhone, open <strong>Settings → General → VPN &amp; Device Management</strong> and tap <strong>Trust</strong>.</li>
         </ol>
+
+        <p style="font-size:12.5px;color:var(--muted);margin-bottom:14px">
+          <strong>TrollStore users (supported older iOS only):</strong> Download the <code>.ipa</code> directly on iPhone and open it in TrollStore — no 7-day refresh needed.
+        </p>
+
         <a class="pill quiet" href="https://github.com/aneesh-1999/sur-music-ios">Open iOS Repo on GitHub</a>
       </div>
     </div>
