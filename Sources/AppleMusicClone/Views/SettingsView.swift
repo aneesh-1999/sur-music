@@ -14,6 +14,7 @@ struct SettingsView: View {
     @State private var updater = AppUpdaterService.shared
     @State private var accountSync = AccountSyncService.shared
     @State private var loginProvider: AccountSyncService.Provider?
+    @State private var ambientPalette: SurArtworkPalette = .fallback
 
     private let speeds: [Float] = [0.75, 1.0, 1.25, 1.5]
 
@@ -22,7 +23,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 24) {
                 HStack {
                     Text("Settings")
-                        .font(.system(size: 32, weight: .bold))
+                        .font(SurTokens.TypeScale.pageTitle)
                     Spacer()
                     if let statusBanner {
                         Text(statusBanner)
@@ -32,6 +33,36 @@ struct SettingsView: View {
                             .padding(.vertical, 6)
                             .liquidGlass(in: Capsule())
                             .transition(.opacity)
+                    }
+                }
+
+                // Account & Library Summary Hero Card
+                SurSurfaceCard(cornerRadius: SurTokens.Radius.hero, tint: ambientPalette.primary, padding: 20) {
+                    HStack(spacing: 18) {
+                        ZStack {
+                            Circle()
+                                .fill(Color.appleMusicRed.gradient)
+                                .frame(width: 56, height: 56)
+                            Text(String((preferences.userDisplayName.isEmpty ? "S" : preferences.userDisplayName).prefix(1)).uppercased())
+                                .font(.system(size: 24, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                        }
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(preferences.userDisplayName.isEmpty ? "Sur Music Listener" : preferences.userDisplayName)
+                                .font(.title3.weight(.bold))
+                            Text("macOS · \(preferences.surfaceStyle.rawValue) · \(preferences.accentTheme.rawValue)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer()
+
+                        HStack(spacing: 12) {
+                            StatPill(label: "Songs", value: "\(library.tracks.count)")
+                            StatPill(label: "Playlists", value: "\(library.playlists.count)")
+                            StatPill(label: "Favorites", value: "\(library.tracks.filter(\.isFavorite).count)")
+                        }
                     }
                 }
 
@@ -530,6 +561,18 @@ struct SettingsView: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(storageSummary.count == 0)
+
+                            Button {
+                                URLCache.shared.removeAllCachedResponses()
+                                showBanner("Artwork & network cache cleared")
+                            } label: {
+                                Text("Clear Cache")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 7)
+                                    .liquidGlass(in: Capsule(), interactive: true)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -888,6 +931,12 @@ struct SettingsView: View {
         .onAppear {
             storageSummary = library.downloadedStorageSummary()
         }
+        .background {
+            SurAmbientPaletteBackground(palette: ambientPalette)
+        }
+        .task(id: player.currentTrack?.id) {
+            ambientPalette = await SurArtworkPaletteCache.shared.palette(for: player.currentTrack)
+        }
         .alert("Clear All Downloads?", isPresented: $showClearDownloadsAlert) {
             Button("Clear", role: .destructive) {
                 library.clearAllDownloads()
@@ -1031,20 +1080,22 @@ private struct SettingsCard<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.appleMusicRed)
-                Text(title)
-                    .font(.title3.bold())
-            }
+        SurSurfaceCard(cornerRadius: SurTokens.Radius.card, padding: 20) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 10) {
+                    Image(systemName: icon)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.appleMusicRed)
+                        .frame(width: 28, height: 28)
+                        .background(Color.appleMusicRed.opacity(0.15), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    Text(title)
+                        .font(.title3.bold())
+                }
 
-            content()
+                content()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .liquidGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 

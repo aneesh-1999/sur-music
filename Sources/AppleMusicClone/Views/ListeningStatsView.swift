@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 
 /// Last.fm-inspired Listening Statistics dashboard rendered in Sur Music's Liquid Glass + Apple Music Red design language.
@@ -14,6 +15,7 @@ struct ListeningStatsView: View {
     }
 
     @State private var scope: StatsScope = .allTime
+    @State private var ambientPalette: SurArtworkPalette = .fallback
 
     private var sourceTracks: [Track] {
         switch scope {
@@ -141,13 +143,56 @@ struct ListeningStatsView: View {
                     }
                     Spacer()
 
-                    Picker("Scope", selection: $scope) {
+                    HStack(spacing: SurTokens.Spacing.xs) {
                         ForEach(StatsScope.allCases) { item in
-                            Text(item.rawValue).tag(item)
+                            SurPillChip(title: item.rawValue, isSelected: scope == item) {
+                                withAnimation(SurTokens.Motion.transition) {
+                                    scope = item
+                                }
+                            }
                         }
                     }
-                    .pickerStyle(.segmented)
-                    .frame(width: 260)
+                }
+
+                // Wrapped Summary Hero Card
+                if !sourceTracks.isEmpty {
+                    SurSurfaceCard(cornerRadius: SurTokens.Radius.hero, tint: ambientPalette.primary, padding: 20) {
+                        HStack(spacing: 24) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("SUR WRAPPED · \(scope.rawValue.uppercased())")
+                                    .font(SurTokens.TypeScale.badge)
+                                    .tracking(1.0)
+                                    .foregroundStyle(Color.appleMusicRed)
+                                Text(formattedListeningTime)
+                                    .font(.system(size: 38, weight: .bold, design: .rounded))
+                                Text("Across \(totalPlays) plays and \(topArtists.count) artists")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            Spacer()
+
+                            if let leadArtist = topArtists.first {
+                                HStack(spacing: 12) {
+                                    ArtworkView(data: leadArtist.artworkData, artworkURL: leadArtist.artworkURL, cornerRadius: 24)
+                                        .frame(width: 48, height: 48)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("#1 TOP ARTIST")
+                                            .font(SurTokens.TypeScale.badge)
+                                            .foregroundStyle(Color.appleMusicRed)
+                                        Text(leadArtist.name)
+                                            .font(.headline.weight(.bold))
+                                            .lineLimit(1)
+                                        Text("\(leadArtist.plays) plays")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .padding(12)
+                                .background(SurTokens.Colors.surfaceSubtle(.dark), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            }
+                        }
+                    }
                 }
 
                 // KPI Summary Cards
@@ -162,13 +207,34 @@ struct ListeningStatsView: View {
                 }
 
                 if sourceTracks.isEmpty {
-                    ContentUnavailableView(
-                        "No Listening Data Yet",
-                        systemImage: "chart.bar.xaxis",
-                        description: Text("Play songs in Sur Music to build your personal charts, top artists, and listening time.")
+                    SurEmptyState(
+                        icon: "chart.bar.xaxis",
+                        title: "No Listening Data Yet",
+                        message: "Play songs in Sur Music to build your personal charts, top artists, and listening time."
                     )
                     .frame(maxWidth: .infinity, minHeight: 280)
                 } else {
+                    if !topArtists.isEmpty {
+                        SurSurfaceCard(cornerRadius: SurTokens.Radius.card, padding: 18) {
+                            VStack(alignment: .leading, spacing: 12) {
+                                SurSectionHeader(
+                                    title: "Listening Breakdown",
+                                    subtitle: "Top artists by play count",
+                                    actionTitle: nil
+                                )
+                                Chart(topArtists.prefix(7)) { artist in
+                                    BarMark(
+                                        x: .value("Artist", artist.name),
+                                        y: .value("Plays", artist.plays)
+                                    )
+                                    .foregroundStyle(Color.appleMusicRed.gradient)
+                                    .cornerRadius(6)
+                                }
+                                .frame(height: 170)
+                            }
+                        }
+                    }
+
                     // Two-column Top Artists & Top Tracks
                     HStack(alignment: .top, spacing: 20) {
                         topArtistsCard
@@ -222,6 +288,12 @@ struct ListeningStatsView: View {
             .padding(.horizontal, 28)
             .padding(.top, 22)
             .padding(.bottom, 110)
+        }
+        .background {
+            SurAmbientPaletteBackground(palette: ambientPalette)
+        }
+        .task(id: topTracks.first?.id) {
+            ambientPalette = await SurArtworkPaletteCache.shared.palette(for: topTracks.first ?? player.currentTrack)
         }
     }
 

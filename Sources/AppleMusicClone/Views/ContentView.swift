@@ -20,6 +20,7 @@ struct ContentView: View {
     @State private var renamingPlaylist: Playlist?
     @State private var renameText = ""
     @State private var playbackErrorMessage: String?
+    @State private var ambientPalette: SurArtworkPalette = .fallback
 
     var body: some View {
         let scale = preferences.uiScale
@@ -261,6 +262,12 @@ struct ContentView: View {
             detailView
                 .safeAreaInset(edge: .bottom) {
                     Color.clear.frame(height: 92)
+                }
+                .background {
+                    SurAmbientPaletteBackground(palette: ambientPalette)
+                }
+                .task(id: player.currentTrack?.id) {
+                    ambientPalette = await SurArtworkPaletteCache.shared.palette(for: player.currentTrack)
                 }
         }
     }

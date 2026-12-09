@@ -8,6 +8,7 @@ struct FavoritesView: View {
 
     @State private var filterText = ""
     @State private var hoveredTrackID: UUID?
+    @State private var ambientPalette: SurArtworkPalette = .fallback
 
     private var allFavorites: [Track] {
         library.tracks.filter(\.isFavorite)
@@ -39,38 +40,35 @@ struct FavoritesView: View {
                 heroBanner
 
                 if allFavorites.isEmpty {
-                    VStack(spacing: 14) {
-                        Image(systemName: "heart.slash")
-                            .font(.system(size: 38, weight: .semibold))
-                            .foregroundStyle(Color.appleMusicRed.opacity(0.85))
-                        Text("No Favorite Songs Yet")
-                            .font(.title3.bold())
-                        Text("Tap the heart icon on any song in Home, Search, Artist pages, or Now Playing to save it here.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: 380)
-                    }
+                    SurEmptyState(
+                        icon: "heart.slash",
+                        title: "No Favorite Songs Yet",
+                        message: "Tap the heart icon on any song in Home, Search, Artist pages, or Now Playing to save it here."
+                    )
                     .frame(maxWidth: .infinity, minHeight: 280)
-                    .liquidGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 } else if filteredFavorites.isEmpty {
                     ContentUnavailableView.search(text: filterText)
                         .frame(maxWidth: .infinity, minHeight: 220)
                 } else {
-                    // Track List inside Liquid Glass Container
-                    LazyVStack(spacing: 4) {
-                        ForEach(Array(filteredFavorites.enumerated()), id: \.element.id) { index, track in
-                            favoriteRow(index: index, track: track)
+                    // Track List inside SurSurfaceCard
+                    SurSurfaceCard(cornerRadius: SurTokens.Radius.card, padding: 14) {
+                        LazyVStack(spacing: 4) {
+                            ForEach(Array(filteredFavorites.enumerated()), id: \.element.id) { index, track in
+                                favoriteRow(index: index, track: track)
+                            }
                         }
                     }
-                    .padding(14)
-                    .liquidGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
                 }
             }
             .padding(.horizontal, 28)
             .padding(.top, 22)
             .padding(.bottom, 110)
+        }
+        .background {
+            SurAmbientPaletteBackground(palette: ambientPalette)
+        }
+        .task(id: allFavorites.first?.id) {
+            ambientPalette = await SurArtworkPaletteCache.shared.palette(for: allFavorites.first)
         }
     }
 

@@ -30,6 +30,7 @@ struct OnlineBrowseView: View {
     @State private var selectedMood: String = "All"
     @State private var moodTracks: [Track] = []
     @State private var isLoadingMood = false
+    @State private var ambientPalette: SurArtworkPalette = .fallback
 
     private let homeMoods: [String] = ["All", "Energize", "Relax", "Workout", "Focus", "Feel Good", "Party", "Commute"]
 
@@ -173,18 +174,18 @@ struct OnlineBrowseView: View {
                                 VStack(alignment: .leading, spacing: 10) {
                                     Text("Songs")
                                         .font(.title3.bold())
-                                    LazyVStack(spacing: 2) {
-                                        ForEach(searchSongs.prefix(20)) { track in
-                                            OnlineTrackRow(
-                                                track: track,
-                                                contextTracks: searchSongs,
-                                                player: player,
-                                                library: library
-                                            )
+                                    SurSurfaceCard(cornerRadius: SurTokens.Radius.card, padding: 10) {
+                                        LazyVStack(spacing: 2) {
+                                            ForEach(searchSongs.prefix(20)) { track in
+                                                OnlineTrackRow(
+                                                    track: track,
+                                                    contextTracks: searchSongs,
+                                                    player: player,
+                                                    library: library
+                                                )
+                                            }
                                         }
                                     }
-                                    .padding(10)
-                                    .liquidGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                                 }
                             }
                         }
@@ -192,16 +193,13 @@ struct OnlineBrowseView: View {
                 } else if isLoading && sections == nil {
                     HomeSkeletonView()
                 } else if let errorMessage, sections == nil {
-                    ContentUnavailableView {
-                        Label("Unable to Connect", systemImage: "wifi.exclamationmark")
-                    } description: {
-                        Text(errorMessage)
-                    } actions: {
-                        Button("Try Again") {
-                            Task { await loadHome() }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Color.appleMusicRed)
+                    SurEmptyState(
+                        icon: "wifi.exclamationmark",
+                        title: "Unable to Connect",
+                        message: errorMessage,
+                        actionTitle: "Try Again"
+                    ) {
+                        Task { await loadHome() }
                     }
                     .frame(minHeight: 320)
                 } else if let activeSections = sections ?? library.cachedHomeSections {
@@ -760,8 +758,11 @@ struct OnlineBrowseView: View {
             }
         }
         .background {
-            homeArtworkBackdrop
-                .ignoresSafeArea()
+            SurAmbientPaletteBackground(palette: ambientPalette)
+        }
+        .task(id: player.currentTrack?.id ?? sections?.topPicks.first?.id) {
+            let target = player.currentTrack ?? sections?.topPicks.first ?? library.cachedHomeSections?.topPicks.first
+            ambientPalette = await SurArtworkPaletteCache.shared.palette(for: target)
         }
         .onChange(of: isActiveTab) { _, active in
             if !active {
@@ -782,11 +783,13 @@ struct OnlineBrowseView: View {
     @ViewBuilder
     private func moodChipsBar() -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: SurTokens.Spacing.xs) {
                 ForEach(homeMoods, id: \.self) { mood in
-                    let isSelected = selectedMood == mood
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.18)) {
+                    SurPillChip(
+                        title: mood,
+                        isSelected: selectedMood == mood
+                    ) {
+                        withAnimation(SurTokens.Motion.transition) {
                             selectedMood = mood
                         }
                         if mood == "All" {
@@ -795,21 +798,7 @@ struct OnlineBrowseView: View {
                         } else {
                             Task { await loadMood(mood) }
                         }
-                    } label: {
-                        Text(mood)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(isSelected ? .white : .primary)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 7)
-                            .background {
-                                if isSelected {
-                                    Capsule().fill(Color.appleMusicRed.gradient)
-                                }
-                            }
-                            .liquidGlass(in: Capsule(), interactive: true)
-                            .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
                 }
             }
             .padding(.vertical, 2)
@@ -1132,13 +1121,7 @@ private struct HomeSectionHeader: View {
     let subtitle: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.title2.bold())
-            Text(subtitle)
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-        }
+        SurSectionHeader(title: title, subtitle: subtitle, actionTitle: nil)
     }
 }
 
@@ -1493,6 +1476,7 @@ struct OnlineSearchView: View {
     @State private var selectedMood: String = "All"
     @State private var moodTracks: [Track] = []
     @State private var isLoadingMood = false
+    @State private var ambientPalette: SurArtworkPalette = .fallback
 
     private let homeMoods: [String] = ["All", "Energize", "Relax", "Workout", "Focus", "Feel Good", "Party", "Commute"]
 
