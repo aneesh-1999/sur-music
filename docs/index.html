@@ -1284,10 +1284,11 @@
         </div>
 
         <div class="glass-card">
-          <h3>iPhone Install (7-Day Free Xcode)</h3>
-          <p>We don't distribute a paid-signed <code>.ipa</code>. Clone the iOS repo on your Mac, pick your <strong>Personal Team</strong> in Xcode, press <strong>⌘R</strong>, and Trust your Apple ID in Settings. Re-run every <strong>7 days</strong> to renew (data stays intact).</p>
+          <h3>iPhone Install (.IPA or Xcode)</h3>
+          <p>Download the unsigned <code>.ipa</code> to sideload via <strong>AltStore</strong>, <strong>SideStore</strong>, <strong>Sideloadly</strong>, or <strong>TrollStore</strong> — or clone the repo and build with your <strong>Personal Team</strong> in Xcode (free Apple ID, 7-day refresh).</p>
           <div class="btn-row">
-            <button class="pill primary small" type="button" data-open-sheet="ios">Step-by-Step Guide</button>
+            <a class="pill primary small" href="https://github.com/aneesh-1999/sur-music-ios/releases/download/v1.1.0/SurMusic-v1.1.0-iOS-unsigned.ipa">Download .IPA (Unsigned)</a>
+            <button class="pill quiet small" type="button" data-open-sheet="ios">Step-by-Step Guide</button>
             <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music-ios#readme">iOS README</a>
           </div>
         </div>
@@ -1331,9 +1332,10 @@
             <li><strong>Verified Artist Pages &amp; About Bios:</strong> Real YouTube Music <code>artistId</code> tracking with verified fallback matching (including Nepali/Devanagari artists) and an Apple Music-style About card powered by YouTube Music, Wikipedia, and MusicBrainz with disk caching.</li>
           </ul>
           <div class="btn-row">
-            <button class="pill primary small" type="button" data-open-sheet="ios">Install on iPhone</button>
-            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music-ios/releases/tag/v1.1.0">Release Notes (v1.1.0)</a>
-            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music-ios">View Source on GitHub</a>
+            <a class="pill primary small" href="https://github.com/aneesh-1999/sur-music-ios/releases/download/v1.1.0/SurMusic-v1.1.0-iOS-unsigned.ipa">Download .IPA (v1.1.0)</a>
+            <button class="pill quiet small" type="button" data-open-sheet="ios">Install Guide</button>
+            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music-ios/releases/tag/v1.1.0">Release Notes</a>
+            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music-ios">GitHub</a>
           </div>
 
           <details class="older" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)">
@@ -1506,7 +1508,14 @@
 
       <div id="sheet-ios" hidden>
         <div class="note-box">
-          <strong>7-Day Free Apple ID Signing:</strong> We don't distribute a paid App Store / signed <code>.ipa</code>, so you install directly from your Mac using Xcode with a free Apple ID. Every <strong>7 days</strong>, reconnect your iPhone to your Mac and press <strong>Run (⌘R)</strong> to refresh — your playlists, stats, and downloads stay intact.
+          <strong>Option A — Unsigned .IPA (No Xcode Needed):</strong> Download <code>SurMusic-v1.1.0-iOS-unsigned.ipa</code> and sideload it with <strong>AltStore</strong>, <strong>SideStore</strong>, or <strong>Sideloadly</strong> using your free Apple ID (7-day refresh), or <strong>TrollStore</strong> on supported iOS versions. Safari cannot install unsigned <code>.ipa</code> files directly.
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px">
+          <a class="pill primary" href="https://github.com/aneesh-1999/sur-music-ios/releases/download/v1.1.0/SurMusic-v1.1.0-iOS-unsigned.ipa">Download Unsigned .IPA (v1.1.0)</a>
+          <a class="pill quiet" href="https://github.com/aneesh-1999/sur-music-ios/releases/tag/v1.1.0">Release Page</a>
+        </div>
+        <div class="note-box">
+          <strong>Option B — Build in Xcode (7-Day Free Apple ID):</strong> Clone the repo on your Mac, sign with your Personal Team, and press <strong>⌘R</strong>. Re-run every 7 days to renew — your playlists, stats, and downloads stay intact.
         </div>
         <div class="code-box">git clone https://github.com/aneesh-1999/sur-music-ios.git<br/>cd sur-music-ios &amp;&amp; open SurMusicIOS.xcodeproj</div>
         <ol style="padding-left:18px;font-size:14px;color:var(--muted);display:grid;gap:6px;margin-bottom:16px">
@@ -1514,7 +1523,7 @@
           <li>Connect your iPhone and press <strong>⌘R</strong> in Xcode.</li>
           <li>On iPhone, open <strong>Settings → General → VPN &amp; Device Management</strong> and tap <strong>Trust</strong>.</li>
         </ol>
-        <a class="pill primary" href="https://github.com/aneesh-1999/sur-music-ios">Open iOS Repo on GitHub</a>
+        <a class="pill quiet" href="https://github.com/aneesh-1999/sur-music-ios">Open iOS Repo on GitHub</a>
       </div>
     </div>
   </div>
