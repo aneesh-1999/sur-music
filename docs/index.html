@@ -10,9 +10,9 @@
   <link id="favicon" rel="icon" type="image/png" href="assets/logo.png" />
   <style>
     :root {
-      --accent: #fa243c;
-      --accent-soft: rgba(250, 36, 60, 0.18);
-      --accent-glow: rgba(250, 36, 60, 0.34);
+      --accent: #7c5cff;
+      --accent-soft: rgba(124, 92, 255, 0.18);
+      --accent-glow: rgba(124, 92, 255, 0.34);
       --bg: #0b0b0f;
       --bg-elev: rgba(255, 255, 255, 0.075);
       --bg-elev-subtle: rgba(255, 255, 255, 0.05);
@@ -1248,8 +1248,8 @@
           <h3>Accent Color</h3>
           <p>Tap a swatch to preview Sur Music's signature Liquid Glass tint across this page.</p>
           <div class="swatches" id="swatches">
-            <button class="swatch active" type="button" data-color="#fa243c" style="background:#fa243c" aria-label="Sur Red"></button>
-            <button class="swatch" type="button" data-color="#7c5cff" style="background:#7c5cff" aria-label="Electric Violet"></button>
+            <button class="swatch active" type="button" data-color="#7c5cff" style="background:#7c5cff" aria-label="Electric Violet"></button>
+            <button class="swatch" type="button" data-color="#fa243c" style="background:#fa243c" aria-label="Crimson"></button>
             <button class="swatch" type="button" data-color="#00d2b8" style="background:#00d2b8" aria-label="Aurora Teal"></button>
             <button class="swatch" type="button" data-color="#ff6b35" style="background:#ff6b35" aria-label="Sunset Coral"></button>
             <button class="swatch" type="button" data-color="#3b82f6" style="background:#3b82f6" aria-label="Cobalt Blue"></button>
@@ -1324,9 +1324,11 @@
             <span class="tag">Latest iOS Release</span>
           </div>
           <ul>
-            <li>Unified <strong>DesignSystem</strong> across every screen: ambient artwork-tinted backdrops, continuous-corner <code>SurSurfaceCard</code> surfaces, pill filter chips, and Reduce Motion support.</li>
-            <li>Redesigned <strong>Home</strong> (Hero card, 2-column Quick Picks, Mood chips, Trending chart), <strong>Library</strong>, <strong>Wrapped Stats</strong> with Swift Charts, <strong>Search</strong>, <strong>Onboarding</strong>, and <strong>Account &amp; Settings</strong> with cache clearing.</li>
-            <li>Interactive swipe-down <strong>Now Playing</strong> dismissal, Up Next with pull-to-reveal <strong>History</strong> &amp; haptic snap-back, <strong>AirPods / AirPlay</strong> route badge, and verified <strong>Artist Pages</strong> with About bios.</li>
+            <li><strong>Unified DesignSystem Across Every Screen:</strong> Shared <code>SurTokens</code> (20pt margins, continuous corner radii, spring &amp; press motion), <code>SurAmbientPaletteBackground</code> artwork-tinted washes, <code>SurSurfaceCard</code> layers, <code>SurSectionHeader</code>, and full Dark/Light mode, Dynamic Type, Reduce Motion, and Devanagari support.</li>
+            <li><strong>Redesigned Home, Library, Search, Onboarding &amp; Settings:</strong> Home with collapsing greeting header, pinned voice Search pill, featured Hero card, 2-column Quick Picks with animated playing bars, Mood chips, Made for You mixes &amp; Trending charts; Library with filter pill chips &amp; sort; Wrapped-style Stats with Swift Charts &amp; Share cards; Account &amp; Settings with profile stats card &amp; one-tap Artwork &amp; Bio cache clearing.</li>
+            <li><strong>Interactive Now Playing &amp; Up Next History:</strong> Swipe down over the live app from any mode (Artwork, Video, Lyrics, Up Next) into the Mini Player pill; pull up in Up Next to reveal listening History with haptic snap-back to the current song, Continue Playing queue, drag-to-reorder, swipe-to-remove, and Shuffle / Repeat / Autoplay pills.</li>
+            <li><strong>Karaoke Lyrics, Audio Output Badge &amp; Three-Dot Menu:</strong> Matched-geometry Artwork ↔ Lyrics transition, 60/120fps word-by-word lyrics with distance blur, instrumental dots, auto full-screen mode with tap-to-exit, live AirPods / AirPlay route picker with device name, and a full three-dot action menu.</li>
+            <li><strong>Verified Artist Pages &amp; About Bios:</strong> Real YouTube Music <code>artistId</code> tracking with verified fallback matching (including Nepali/Devanagari artists) and an Apple Music-style About card powered by YouTube Music, Wikipedia, and MusicBrainz with disk caching.</li>
           </ul>
           <div class="btn-row">
             <button class="pill primary small" type="button" data-open-sheet="ios">Install on iPhone</button>
@@ -1621,7 +1623,7 @@
     function selectSampleTrack(idx) {
       currentTrackIdx = idx;
       const t = sampleTracks[idx];
-      const paletteColors = ['#fa243c', '#00d2b8', '#ff6b35'];
+      const paletteColors = ['#7c5cff', '#00d2b8', '#ff6b35'];
       if (paletteColors[idx]) applyAccent(paletteColors[idx]);
       document.getElementById('hero-badge').textContent = t.badge;
       document.getElementById('hero-title').textContent = t.title;
