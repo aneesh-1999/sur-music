@@ -11,35 +11,41 @@
   <style>
     :root {
       --accent: #7c5cff;
-      --accent-soft: rgba(124, 92, 255, 0.18);
-      --accent-glow: rgba(124, 92, 255, 0.36);
+      --accent-soft: rgba(124, 92, 255, 0.16);
+      --accent-glow: rgba(124, 92, 255, 0.32);
       --bg: #0b0b0f;
-      --bg-elev: rgba(255, 255, 255, 0.055);
-      --bg-elev-strong: rgba(255, 255, 255, 0.09);
+      --bg-elev: rgba(255, 255, 255, 0.075);
+      --bg-elev-subtle: rgba(255, 255, 255, 0.05);
+      --bg-elev-strong: rgba(255, 255, 255, 0.11);
       --sheet-bg: #14141c;
       --text: #f5f5f7;
       --muted: rgba(245, 245, 247, 0.66);
-      --line: rgba(255, 255, 255, 0.13);
-      --shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
-      --radius: 26px;
+      --line: rgba(255, 255, 255, 0.11);
+      --shadow: 0 20px 48px rgba(0, 0, 0, 0.42);
+      --radius: 20px;
+      --radius-hero: 24px;
+      --spring: cubic-bezier(0.22, 1, 0.36, 1);
+      --press: cubic-bezier(0.34, 1.56, 0.64, 1);
       --max: 1180px;
     }
 
     html[data-theme="light"] {
       --bg: #f2f2f6;
-      --bg-elev: rgba(255, 255, 255, 0.72);
-      --bg-elev-strong: rgba(255, 255, 255, 0.92);
+      --bg-elev: rgba(0, 0, 0, 0.045);
+      --bg-elev-subtle: rgba(0, 0, 0, 0.03);
+      --bg-elev-strong: rgba(255, 255, 255, 0.88);
       --sheet-bg: #ffffff;
       --text: #111116;
       --muted: rgba(17, 17, 22, 0.62);
-      --line: rgba(17, 17, 22, 0.10);
-      --shadow: 0 24px 60px rgba(17, 17, 22, 0.12);
+      --line: rgba(0, 0, 0, 0.08);
+      --shadow: 0 20px 48px rgba(17, 17, 22, 0.10);
     }
 
     html[data-theme="black"] {
       --bg: #000000;
-      --bg-elev: rgba(255, 255, 255, 0.045);
-      --bg-elev-strong: rgba(255, 255, 255, 0.08);
+      --bg-elev: rgba(255, 255, 255, 0.065);
+      --bg-elev-subtle: rgba(255, 255, 255, 0.04);
+      --bg-elev-strong: rgba(255, 255, 255, 0.10);
       --sheet-bg: #0a0a0e;
     }
 
@@ -59,25 +65,32 @@
     button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
     [hidden] { display: none !important; }
 
-    /* Aurora ambient backdrop */
+    /* SurAmbientPaletteBackground — calm artwork-tinted radial washes */
     .aurora {
       position: fixed;
       inset: 0;
       pointer-events: none;
       z-index: 0;
       overflow: hidden;
+      background:
+        radial-gradient(640px 520px at 8% -4%, var(--accent-soft), transparent 70%),
+        radial-gradient(520px 440px at 94% 6%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 72%);
+      transition: background 0.45s var(--spring);
     }
-    .aurora i {
-      position: absolute;
-      border-radius: 50%;
-      filter: blur(120px);
-      opacity: 0.36;
-      background: var(--accent);
-      transition: background 0.45s ease;
+    .aurora i { display: none; }
+    html[data-theme="light"] .aurora {
+      background:
+        radial-gradient(640px 520px at 8% -4%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+        radial-gradient(520px 440px at 94% 6%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 72%);
     }
-    .aurora i:nth-child(1) { width: 560px; height: 560px; top: -180px; left: -120px; }
-    .aurora i:nth-child(2) { width: 460px; height: 460px; top: 38%; right: -160px; opacity: 0.22; }
-    .aurora i:nth-child(3) { width: 520px; height: 520px; bottom: -200px; left: 22%; opacity: 0.18; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
 
     /* Floating frosted pill top bar */
     .bar {
@@ -209,11 +222,12 @@
     .hero-card {
       background: var(--bg-elev);
       border: 1px solid var(--line);
-      border-radius: 30px;
+      border-radius: var(--radius-hero);
       padding: 24px;
-      backdrop-filter: blur(32px) saturate(180%);
-      -webkit-backdrop-filter: blur(32px) saturate(180%);
+      backdrop-filter: blur(28px) saturate(160%);
+      -webkit-backdrop-filter: blur(28px) saturate(160%);
       box-shadow: var(--shadow);
+      transition: transform 0.28s var(--spring), border-color 0.28s var(--spring);
     }
     .hero-track {
       display: flex;
@@ -493,18 +507,19 @@
       gap: 18px;
     }
     .step {
-      padding: 22px 24px;
-      border-radius: 22px;
-      background: var(--bg-elev);
+      padding: 20px 22px;
+      border-radius: var(--radius);
+      background: var(--bg-elev-subtle);
       border: 1px solid var(--line);
-      backdrop-filter: blur(20px);
-      transition: border-color 0.25s, background 0.25s;
+      backdrop-filter: blur(18px);
+      transition: border-color 0.28s var(--spring), background 0.28s var(--spring), transform 0.22s var(--press);
       cursor: pointer;
     }
+    .step:active { transform: scale(0.985); }
     .step.active {
       border-color: var(--accent);
-      background: var(--bg-elev-strong);
-      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.22);
+      background: var(--bg-elev);
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.20);
     }
     .step-num {
       font-size: 11.5px;
@@ -542,8 +557,9 @@
       background: var(--bg-elev);
       border: 1px solid var(--line);
       border-radius: var(--radius);
-      padding: 24px;
-      backdrop-filter: blur(24px);
+      padding: 22px;
+      backdrop-filter: blur(20px);
+      transition: border-color 0.25s var(--spring), transform 0.22s var(--press);
     }
     .glass-card h3 { font-size: 18px; font-weight: 700; margin-bottom: 10px; }
     .glass-card p { font-size: 14.5px; color: var(--muted); }
@@ -842,7 +858,7 @@
           <button class="pill quiet" type="button" data-open-sheet="ios">Install on iPhone</button>
           <a class="pill quiet" href="#tour">Take the tour</a>
         </div>
-        <p class="small-print">Free &amp; open source · macOS 14+ (v1.3.0) &amp; iOS 17.0+ / iOS 26+ Liquid Glass (v1.0.0)</p>
+        <p class="small-print">Free &amp; open source · macOS 14+ (v1.3.0) &amp; iOS 17.0+ / iOS 26+ Liquid Glass (v1.1.0)</p>
       </div>
 
       <div class="hero-card" aria-label="Interactive Now Playing Preview">
@@ -919,20 +935,20 @@
         <ol class="steps" id="steps">
           <li class="step active" data-step="0">
             <div class="step-num">01 · Home</div>
-            <h3>Personalized Home &amp; Made for You</h3>
-            <p>Inline Liquid Glass search bar up top, Made for You mixes, Quick Picks, Because You Listened, Artists You Follow, and mood chips.</p>
+            <h3>Palette-Tinted Home &amp; Quick Picks</h3>
+            <p>Collapsing greeting header, pinned voice Search pill, featured Hero card, compact 2-column Quick Picks with live bars, Mood chips, Made for You mixes, and Trending charts.</p>
             <img class="inline-shot" src="assets/ios/home.png" alt="Home screen" loading="lazy" />
           </li>
           <li class="step" data-step="1">
             <div class="step-num">02 · Now Playing</div>
-            <h3>Apple Music-Inspired Liquid Glass Player</h3>
-            <p>Fluid artwork backdrop, Wavy Seek Bar, live mini-lyric pill below artwork, Add to Playlist menu, Offline Downloads, and full Lock Screen &amp; Apple Watch artwork.</p>
+            <h3>Interactive Swipe-Down &amp; Up Next History</h3>
+            <p>Interactive swipe-down dismissal into the Mini Player pill, Up Next with pull-to-reveal History &amp; haptic snap-back, AirPods/AirPlay route badge, and Lock Screen artwork.</p>
             <img class="inline-shot" src="assets/ios/now-playing.png" alt="Now Playing screen" loading="lazy" />
           </li>
           <li class="step" data-step="2">
             <div class="step-num">03 · Lyrics</div>
             <h3>Word-by-Word Karaoke Lyrics</h3>
-            <p>Smooth 60fps synced lyrics powered by LRCLIB with glowing active words, tap-to-seek, immersive full-screen mode, and lyric quote cards.</p>
+            <p>Smooth 60/120fps synced lyrics with distance blur, instrumental dots, tap-to-seek, auto full-screen mode, and shareable lyric quote cards.</p>
             <img class="inline-shot" src="assets/ios/lyric.png" alt="Karaoke Lyrics screen" loading="lazy" />
           </li>
           <li class="step" data-step="3">
@@ -943,20 +959,20 @@
           </li>
           <li class="step" data-step="4">
             <div class="step-num">05 · Library</div>
-            <h3>Modern Liquid Glass Library</h3>
-            <p>Quick-access glass tiles for Favorites, Offline Downloads, History, and All Songs, plus Followed Artists, Playlists, and Recently Added.</p>
+            <h3>Unified SurSurfaceCard Library</h3>
+            <p>Pill filter chips for Songs, Albums, Artists, Playlists, Downloads &amp; Favourites, sort controls, cover grids, and playlist headers with Play &amp; Shuffle.</p>
             <img class="inline-shot" src="assets/ios/library.png" alt="Library screen" loading="lazy" />
           </li>
           <li class="step" data-step="5">
             <div class="step-num">06 · Stats</div>
-            <h3>Listening Stats &amp; Replay</h3>
-            <p>Track total plays, time listened, your #1 Top Artist spotlight, most played songs, top albums, and recent play history.</p>
+            <h3>Personal Wrapped &amp; Swift Charts</h3>
+            <p>Week, Month, and All-Time listening recaps with Swift Charts breakdowns, Top Artists, ranked Top Songs, and shareable summary cards.</p>
             <img class="inline-shot" src="assets/ios/stats.png" alt="Stats screen" loading="lazy" />
           </li>
           <li class="step" data-step="6">
             <div class="step-num">07 · Account &amp; Settings</div>
-            <h3>6 App Icons, Studio EQ &amp; Backups</h3>
-            <p>Switch between Default, Obsidian Black, Pure White, Violet, Aurora Teal, and Gold App Icons, customize your theme, or export `.surmusicbackup`.</p>
+            <h3>Profile Hero, 6 App Icons &amp; Cache Tools</h3>
+            <p>Ambient palette backdrop, profile stats card, grouped SurSurfaceCard settings, 6 selectable App Icons, Studio 10-band EQ, and one-tap Artwork &amp; Bio cache clearing.</p>
             <img class="inline-shot" src="assets/ios/setting.png" alt="Settings screen" loading="lazy" />
           </li>
         </ol>
@@ -1144,18 +1160,34 @@
       <div class="release-list">
         <div class="glass-card">
           <div class="release-head">
-            <h3>Sur Music for iOS — v1.0.0</h3>
-            <span class="tag">iPhone Launch</span>
+            <h3>Sur Music for iOS — v1.1.0</h3>
+            <span class="tag">Latest iOS Release</span>
           </div>
           <ul>
-            <li>Native iOS 26+ Liquid Glass Tab Bar with hold-and-slide switching (Home, Stats, Library) and scroll-to-minimize Mini Player.</li>
-            <li>Redesigned Home with inline Search bar, Made for You mixes, Quick Picks, Because You Listened, and Artists You Follow.</li>
-            <li>Apple Music-style Now Playing with Add to Playlist, live mini-lyrics under Artwork &amp; Video, Lock Screen / Dynamic Island / Apple Watch artwork, Studio 10-band EQ, and 6 selectable App Icons.</li>
+            <li>Unified <strong>DesignSystem</strong> across every screen: ambient artwork-tinted backdrops, continuous-corner <code>SurSurfaceCard</code> surfaces, pill filter chips, and Reduce Motion support.</li>
+            <li>Redesigned <strong>Home</strong> (Hero card, 2-column Quick Picks, Mood chips, Trending chart), <strong>Library</strong>, <strong>Wrapped Stats</strong> with Swift Charts, <strong>Search</strong>, <strong>Onboarding</strong>, and <strong>Account &amp; Settings</strong> with cache clearing.</li>
+            <li>Interactive swipe-down <strong>Now Playing</strong> dismissal, Up Next with pull-to-reveal <strong>History</strong> &amp; haptic snap-back, <strong>AirPods / AirPlay</strong> route badge, and verified <strong>Artist Pages</strong> with About bios.</li>
           </ul>
           <div class="btn-row">
             <button class="pill primary small" type="button" data-open-sheet="ios">Install on iPhone</button>
+            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music-ios/releases/tag/v1.1.0">Release Notes (v1.1.0)</a>
             <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music-ios">View Source on GitHub</a>
           </div>
+
+          <details class="older" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)">
+            <summary>Older iOS Versions (v1.0.0) ▾</summary>
+            <div style="margin-top:12px;display:grid;gap:14px">
+              <div>
+                <div class="release-head">
+                  <strong style="font-size:15.5px">Sur Music for iOS — v1.0.0</strong>
+                  <span class="tag">iPhone Launch</span>
+                </div>
+                <ul>
+                  <li>Initial iPhone release with iOS 26+ Liquid Glass Tab Bar, inline Search, word-by-word karaoke lyrics, synced music videos, Studio 10-band EQ, and 6 selectable App Icons.</li>
+                </ul>
+              </div>
+            </div>
+          </details>
         </div>
 
         <div class="glass-card">
