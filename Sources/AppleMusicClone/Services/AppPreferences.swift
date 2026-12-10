@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import SwiftUI
@@ -94,6 +95,30 @@ enum VideoQualityPreference: String, CaseIterable, Sendable {
     }
 }
 
+enum MacAppIcon: String, CaseIterable, Identifiable, Sendable {
+    case obsidianBlack = "obsidian_black"
+    case pureWhite = "pure_white"
+    case electricViolet = "electric_violet"
+    case midnightBlue = "midnight_blue"
+    case graphite = "graphite"
+    case crimson = "crimson"
+    case emerald = "emerald"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .obsidianBlack: return "Black & White"
+        case .pureWhite: return "Light"
+        case .electricViolet: return "Violet"
+        case .midnightBlue: return "Midnight Blue"
+        case .graphite: return "Graphite"
+        case .crimson: return "Red"
+        case .emerald: return "Green"
+        }
+    }
+}
+
 enum MiniPlayerLayout: String, CaseIterable, Identifiable, Sendable {
     case standard = "Full Bar"
     case compact = "Compact"
@@ -115,6 +140,7 @@ final class AppPreferences {
         static let videoPlaybackMode = "surmusic.videoPlaybackMode"
         static let isSidebarCollapsed = "surmusic.isSidebarCollapsed"
         static let miniPlayerLarge = "surmusic.miniPlayerLarge"
+        static let selectedAppIcon = "surmusic.selectedAppIcon"
         static let animatedCanvasEnabled = "surmusic.animatedCanvasEnabled"
         static let crossfadeSeconds = "surmusic.crossfadeSeconds"
         static let lyricsOffsetsMs = "surmusic.lyricsOffsetsMs"
@@ -295,6 +321,13 @@ final class AppPreferences {
         }
     }
 
+    var selectedAppIcon: MacAppIcon {
+        didSet {
+            UserDefaults.standard.set(selectedAppIcon.rawValue, forKey: Keys.selectedAppIcon)
+            applyDockIcon(selectedAppIcon)
+        }
+    }
+
     var lyricsWordByWord: Bool {
         didSet {
             UserDefaults.standard.set(lyricsWordByWord, forKey: Keys.lyricsWordByWord)
@@ -370,6 +403,39 @@ final class AppPreferences {
 
     private func trackOffsetKey(for track: Track) -> String {
         "\(track.title.lowercased())::\(track.artist.lowercased())"
+    }
+
+    func appIconImage(for icon: MacAppIcon) -> NSImage? {
+        if let url = Bundle.main.url(forResource: icon.rawValue, withExtension: "png", subdirectory: "AppIcons"),
+           let img = NSImage(contentsOf: url) {
+            return img
+        }
+        let devURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appendingPathComponent("Resources/AppIcons/\(icon.rawValue).png")
+        return NSImage(contentsOf: devURL)
+    }
+
+    func applyDockIcon(_ icon: MacAppIcon) {
+        if let img = appIconImage(for: icon) {
+            NSApplication.shared.applicationIconImage = img
+        }
+    }
+
+    @discardableResult
+    func applyIconToAppBundle(_ icon: MacAppIcon) -> Bool {
+        guard let img = appIconImage(for: icon) else { return false }
+        let bundlePath = Bundle.main.bundlePath
+        guard bundlePath.hasSuffix(".app") else { return false }
+        return NSWorkspace.shared.setIcon(img, forFile: bundlePath, options: [])
+    }
+
+    @discardableResult
+    func resetAppBundleIcon() -> Bool {
+        let bundlePath = Bundle.main.bundlePath
+        guard bundlePath.hasSuffix(".app") else { return false }
+        let cleared = NSWorkspace.shared.setIcon(nil, forFile: bundlePath, options: [])
+        selectedAppIcon = .obsidianBlack
+        return cleared
     }
 
     private init() {
@@ -466,6 +532,13 @@ final class AppPreferences {
             self.videoPlaybackMode = parsedVideoMode
         } else {
             self.videoPlaybackMode = .smooth
+        }
+
+        if let rawIcon = UserDefaults.standard.string(forKey: Keys.selectedAppIcon),
+           let icon = MacAppIcon(rawValue: rawIcon) {
+            self.selectedAppIcon = icon
+        } else {
+            self.selectedAppIcon = .obsidianBlack
         }
 
         if let rawTheme = UserDefaults.standard.string(forKey: Keys.accentTheme),

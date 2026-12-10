@@ -19,6 +19,10 @@ cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/SurMusic"
 if [ -f "$SCRIPT_DIR/Resources/AppIcon.icns" ]; then
     cp "$SCRIPT_DIR/Resources/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 fi
+if [ -d "$SCRIPT_DIR/Resources/AppIcons" ]; then
+    rm -rf "$APP_DIR/Contents/Resources/AppIcons"
+    cp -R "$SCRIPT_DIR/Resources/AppIcons" "$APP_DIR/Contents/Resources/AppIcons"
+fi
 
 cat > "$APP_DIR/Contents/Info.plist" << 'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

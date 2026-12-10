@@ -2,7 +2,75 @@ import AppKit
 import CoreGraphics
 import Foundation
 
-func renderIcon(size: Int) -> NSImage {
+struct IconVariant {
+    let id: String
+    let topColor: NSColor
+    let midColor: NSColor
+    let bottomColor: NSColor
+    let noteColor: NSColor
+    let rimOpacity: CGFloat
+}
+
+let variants: [IconVariant] = [
+    IconVariant(
+        id: "obsidian_black",
+        topColor: NSColor(red: 0.14, green: 0.14, blue: 0.17, alpha: 1),
+        midColor: NSColor(red: 0.07, green: 0.07, blue: 0.09, alpha: 1),
+        bottomColor: NSColor(red: 0.02, green: 0.02, blue: 0.03, alpha: 1),
+        noteColor: .white,
+        rimOpacity: 0.24
+    ),
+    IconVariant(
+        id: "pure_white",
+        topColor: NSColor(red: 0.99, green: 0.99, blue: 1.00, alpha: 1),
+        midColor: NSColor(red: 0.94, green: 0.94, blue: 0.96, alpha: 1),
+        bottomColor: NSColor(red: 0.87, green: 0.88, blue: 0.91, alpha: 1),
+        noteColor: NSColor(red: 0.08, green: 0.08, blue: 0.10, alpha: 1),
+        rimOpacity: 0.55
+    ),
+    IconVariant(
+        id: "electric_violet",
+        topColor: NSColor(red: 0.58, green: 0.45, blue: 1.00, alpha: 1),
+        midColor: NSColor(red: 0.49, green: 0.36, blue: 1.00, alpha: 1),
+        bottomColor: NSColor(red: 0.28, green: 0.16, blue: 0.72, alpha: 1),
+        noteColor: .white,
+        rimOpacity: 0.35
+    ),
+    IconVariant(
+        id: "midnight_blue",
+        topColor: NSColor(red: 0.23, green: 0.51, blue: 0.96, alpha: 1),
+        midColor: NSColor(red: 0.15, green: 0.39, blue: 0.92, alpha: 1),
+        bottomColor: NSColor(red: 0.07, green: 0.15, blue: 0.42, alpha: 1),
+        noteColor: .white,
+        rimOpacity: 0.32
+    ),
+    IconVariant(
+        id: "graphite",
+        topColor: NSColor(red: 0.36, green: 0.40, blue: 0.46, alpha: 1),
+        midColor: NSColor(red: 0.24, green: 0.27, blue: 0.32, alpha: 1),
+        bottomColor: NSColor(red: 0.12, green: 0.14, blue: 0.18, alpha: 1),
+        noteColor: .white,
+        rimOpacity: 0.28
+    ),
+    IconVariant(
+        id: "crimson",
+        topColor: NSColor(red: 1.00, green: 0.32, blue: 0.45, alpha: 1),
+        midColor: NSColor(red: 0.98, green: 0.14, blue: 0.24, alpha: 1),
+        bottomColor: NSColor(red: 0.72, green: 0.05, blue: 0.22, alpha: 1),
+        noteColor: .white,
+        rimOpacity: 0.35
+    ),
+    IconVariant(
+        id: "emerald",
+        topColor: NSColor(red: 0.20, green: 0.83, blue: 0.60, alpha: 1),
+        midColor: NSColor(red: 0.06, green: 0.72, blue: 0.51, alpha: 1),
+        bottomColor: NSColor(red: 0.02, green: 0.37, blue: 0.27, alpha: 1),
+        noteColor: .white,
+        rimOpacity: 0.32
+    )
+]
+
+func renderIcon(size: Int, variant: IconVariant) -> NSImage {
     let s = CGFloat(size)
     let image = NSImage(size: NSSize(width: s, height: s))
     image.lockFocus()
@@ -12,30 +80,27 @@ func renderIcon(size: Int) -> NSImage {
         return image
     }
 
-    // macOS icon padding & squircle
     let inset = s * 0.08
     let rect = CGRect(x: inset, y: inset, width: s - inset * 2, height: s - inset * 2)
     let cornerRadius = rect.width * 0.225
     let path = CGPath(roundedRect: rect, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil)
 
-    // Drop shadow
     ctx.saveGState()
     ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.02), blur: s * 0.05, color: NSColor.black.withAlphaComponent(0.32).cgColor)
     ctx.addPath(path)
-    ctx.setFillColor(NSColor(red: 0.98, green: 0.14, blue: 0.24, alpha: 1).cgColor)
+    ctx.setFillColor(variant.midColor.cgColor)
     ctx.fillPath()
     ctx.restoreGState()
 
-    // Gradient fill inside squircle
     ctx.saveGState()
     ctx.addPath(path)
     ctx.clip()
 
     let colorSpace = CGColorSpaceCreateDeviceRGB()
     let colors = [
-        NSColor(red: 1.00, green: 0.32, blue: 0.45, alpha: 1).cgColor,
-        NSColor(red: 0.98, green: 0.14, blue: 0.24, alpha: 1).cgColor,
-        NSColor(red: 0.72, green: 0.05, blue: 0.22, alpha: 1).cgColor
+        variant.topColor.cgColor,
+        variant.midColor.cgColor,
+        variant.bottomColor.cgColor
     ] as CFArray
     if let gradient = CGGradient(colorsSpace: colorSpace, colors: colors, locations: [0.0, 0.52, 1.0]) {
         ctx.drawLinearGradient(
@@ -46,10 +111,9 @@ func renderIcon(size: Int) -> NSImage {
         )
     }
 
-    // Liquid Glass top specular highlight
     let highlightRect = CGRect(x: rect.minX, y: rect.midY, width: rect.width, height: rect.height * 0.5)
     let hColors = [
-        NSColor.white.withAlphaComponent(0.30).cgColor,
+        NSColor.white.withAlphaComponent(0.28).cgColor,
         NSColor.white.withAlphaComponent(0.0).cgColor
     ] as CFArray
     if let hGrad = CGGradient(colorsSpace: colorSpace, colors: hColors, locations: [0.0, 1.0]) {
@@ -61,18 +125,16 @@ func renderIcon(size: Int) -> NSImage {
         )
     }
 
-    // Inner glass rim
     ctx.addPath(path)
-    ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.35).cgColor)
+    ctx.setStrokeColor(NSColor.white.withAlphaComponent(variant.rimOpacity).cgColor)
     ctx.setLineWidth(max(1.5, s * 0.012))
     ctx.strokePath()
 
-    // Musical double-note glyph (SF Symbol or crisp vector)
     let symbolConfig = NSImage.SymbolConfiguration(pointSize: rect.width * 0.52, weight: .semibold)
     if let note = NSImage(systemSymbolName: "music.note", accessibilityDescription: nil)?.withSymbolConfiguration(symbolConfig) {
         let tinted = NSImage(size: note.size)
         tinted.lockFocus()
-        NSColor.white.set()
+        variant.noteColor.set()
         let noteBounds = NSRect(origin: .zero, size: note.size)
         note.draw(in: noteBounds)
         noteBounds.fill(using: .sourceAtop)
@@ -85,7 +147,7 @@ func renderIcon(size: Int) -> NSImage {
             height: note.size.height
         )
         ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.015), blur: s * 0.04, color: NSColor.black.withAlphaComponent(0.25).cgColor)
+        ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.015), blur: s * 0.04, color: NSColor.black.withAlphaComponent(0.22).cgColor)
         tinted.draw(in: drawRect)
         ctx.restoreGState()
     }
@@ -111,12 +173,27 @@ let specs: [(name: String, px: Int)] = [
     ("icon_512x512@2x.png", 1024)
 ]
 
+// Default iconset uses obsidian_black (B&W)
+let defaultVariant = variants[0]
 for spec in specs {
-    let img = renderIcon(size: spec.px)
+    let img = renderIcon(size: spec.px, variant: defaultVariant)
     if let tiff = img.tiffRepresentation,
        let rep = NSBitmapImageRep(data: tiff),
        let png = rep.representation(using: .png, properties: [:]) {
         try png.write(to: outDir.appendingPathComponent(spec.name))
     }
 }
-print("Generated iconset in \(outDir.path)")
+
+// Optional second argument: AppIcons directory for 512x512 variant PNGs
+if CommandLine.arguments.count > 2 {
+    let variantsDir = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
+    try FileManager.default.createDirectory(at: variantsDir, withIntermediateDirectories: true)
+    for variant in variants {
+        let img = renderIcon(size: 512, variant: variant)
+        if let tiff = img.tiffRepresentation,
+           let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]) {
+            try png.write(to: variantsDir.appendingPathComponent("\(variant.id).png"))
+        }
+    }
+}

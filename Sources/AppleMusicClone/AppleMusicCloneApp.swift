@@ -10,6 +10,7 @@ struct AppleMusicCloneApp: App {
 
     init() {
         NSApplication.shared.setActivationPolicy(.regular)
+        AppPreferences.shared.applyDockIcon(AppPreferences.shared.selectedAppIcon)
     }
 
     var body: some Scene {

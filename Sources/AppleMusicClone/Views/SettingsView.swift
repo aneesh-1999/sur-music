@@ -116,6 +116,87 @@ struct SettingsView: View {
                         Divider().opacity(0.4)
 
                         VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("App Icon")
+                                        .font(.system(size: 14, weight: .semibold))
+                                    Text("Updates the Dock icon while Sur Music is running. Apply to the app file to persist in Finder after quitting.")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                            }
+
+                            LazyVGrid(
+                                columns: [GridItem(.adaptive(minimum: 76, maximum: 92), spacing: 12)],
+                                spacing: 12
+                            ) {
+                                ForEach(MacAppIcon.allCases) { icon in
+                                    let isSelected = preferences.selectedAppIcon == icon
+                                    Button {
+                                        preferences.selectedAppIcon = icon
+                                        showBanner("Dock icon set to \(icon.displayName)")
+                                    } label: {
+                                        VStack(spacing: 6) {
+                                            ZStack(alignment: .topTrailing) {
+                                                if let nsImage = preferences.appIconImage(for: icon) {
+                                                    Image(nsImage: nsImage)
+                                                        .resizable()
+                                                        .aspectRatio(contentMode: .fit)
+                                                        .frame(width: 56, height: 56)
+                                                        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                                                } else {
+                                                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                                        .fill(Color.primary.opacity(0.1))
+                                                        .frame(width: 56, height: 56)
+                                                }
+
+                                                if isSelected {
+                                                    Image(systemName: "checkmark.circle.fill")
+                                                        .font(.system(size: 14, weight: .bold))
+                                                        .foregroundStyle(.white, Color.appleMusicRed)
+                                                        .offset(x: 4, y: -4)
+                                                }
+                                            }
+                                            Text(icon.displayName)
+                                                .font(.system(size: 11, weight: isSelected ? .bold : .medium))
+                                                .foregroundStyle(isSelected ? .primary : .secondary)
+                                                .lineLimit(1)
+                                        }
+                                        .padding(6)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                .fill(isSelected ? Color.appleMusicRed.opacity(0.12) : .clear)
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                        .strokeBorder(isSelected ? Color.appleMusicRed.opacity(0.6) : .clear, lineWidth: 1.2)
+                                                )
+                                        )
+                                    }
+                                    .buttonStyle(SurPressScaleButtonStyle())
+                                }
+                            }
+
+                            HStack(spacing: 10) {
+                                Button("Apply to App File") {
+                                    let ok = preferences.applyIconToAppBundle(preferences.selectedAppIcon)
+                                    showBanner(ok ? "Applied icon to Sur Music.app" : "Run from Sur Music.app to apply file icon")
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+
+                                Button("Reset to Default") {
+                                    let ok = preferences.resetAppBundleIcon()
+                                    showBanner(ok ? "Reset app icon to Black & White default" : "Dock icon reset to Black & White")
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                        }
+
+                        Divider().opacity(0.4)
+
+                        VStack(alignment: .leading, spacing: 10) {
                             Text("App Accent Color")
                                 .font(.system(size: 14, weight: .semibold))
                             HStack(spacing: 10) {
