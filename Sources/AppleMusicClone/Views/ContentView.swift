@@ -20,7 +20,13 @@ struct ContentView: View {
     @State private var renameText = ""
     @State private var playbackErrorMessage: String?
     @State private var ambientPalette: SurArtworkPalette = .fallback
+    @State private var measuredBarHeight: CGFloat = 90
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var bottomBarInset: CGFloat {
+        guard player.currentTrack != nil else { return 0 }
+        return measuredBarHeight + 24
+    }
 
     var body: some View {
         let scale = preferences.uiScale
@@ -72,17 +78,24 @@ struct ContentView: View {
                             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
                             .clipped()
 
-                        NowPlayingBar(
-                            player: player,
-                            library: library,
-                            showLyrics: $showLyrics,
-                            showExpandedPlayer: $showExpandedPlayer,
-                            expandedPlayerMode: $expandedPlayerMode,
-                            onOpenArtist: { track in openArtist(for: track) }
-                        )
-                        .zIndex(100)
+                        if player.currentTrack != nil || showExpandedPlayer {
+                            NowPlayingBar(
+                                player: player,
+                                library: library,
+                                showLyrics: $showLyrics,
+                                showExpandedPlayer: $showExpandedPlayer,
+                                expandedPlayerMode: $expandedPlayerMode,
+                                onOpenArtist: { track in openArtist(for: track) }
+                            )
+                            .zIndex(100)
+                        }
                     }
                     .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+                    .onPreferenceChange(NowPlayingBarHeightPreferenceKey.self) { height in
+                        if abs(measuredBarHeight - height) > 0.5 {
+                            measuredBarHeight = height
+                        }
+                    }
                 }
                 .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
 
@@ -291,7 +304,7 @@ struct ContentView: View {
                     Color.clear.frame(height: 32)
                 }
                 .safeAreaInset(edge: .bottom) {
-                    Color.clear.frame(height: 102)
+                    Color.clear.frame(height: bottomBarInset)
                 }
                 .background {
                     SurAmbientPaletteBackground(palette: ambientPalette)

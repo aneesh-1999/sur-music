@@ -1,5 +1,12 @@
 import SwiftUI
 
+struct NowPlayingBarHeightPreferenceKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 /// Modern Liquid Glass floating Now Playing bar with Spotify-style 3-zone ergonomics
 /// and Apple Music's #FA243C accent.
 struct NowPlayingBar: View {
@@ -28,6 +35,12 @@ struct NowPlayingBar: View {
                 compactBar
             case .artworkOnly:
                 artworkOnlyBar
+            }
+        }
+        .background {
+            GeometryReader { geo in
+                Color.clear
+                    .preference(key: NowPlayingBarHeightPreferenceKey.self, value: geo.size.height)
             }
         }
         .task(id: player.currentTrack?.id) {
