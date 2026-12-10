@@ -45,7 +45,8 @@ struct ContentView: View {
         ZStack(alignment: .topLeading) {
             HStack(spacing: 0) {
                 modernSidebar
-                    .frame(width: preferences.isSidebarCollapsed ? 64 : 236)
+                    .frame(width: preferences.isSidebarCollapsed ? 64 : 236, alignment: .leading)
+                    .clipped()
                     .zIndex(10)
 
                 Divider().opacity(0.35)
@@ -306,18 +307,18 @@ struct ContentView: View {
     private var modernSidebar: some View {
         let collapsed = preferences.isSidebarCollapsed
         return VStack(spacing: 0) {
-            // Brand Header (below traffic lights + fixed toggle)
-            HStack(spacing: 8) {
-                if collapsed {
-                    SurMusicLogoMark(size: 28)
-                        .frame(maxWidth: .infinity)
-                } else {
-                    SurMusicBrandLockup(iconSize: 28, fontSize: 16)
-                    Spacer(minLength: 4)
-                }
+            // Brand Header (fixed icon X position below traffic lights + toggle)
+            HStack(spacing: 10) {
+                SurMusicLogoMark(size: 28)
+                Text("Sur Music")
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+                    .opacity(collapsed ? 0 : 1)
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, collapsed ? 8 : 14)
-            .padding(.top, 44)
+            .padding(.leading, 18)
+            .padding(.trailing, 14)
+            .padding(.top, 36)
             .padding(.bottom, 10)
 
             ScrollView(showsIndicators: false) {
@@ -489,15 +490,13 @@ struct ContentView: View {
                                                 }
                                         }
 
-                                        if !collapsed {
-                                            Text(playlist.name)
-                                                .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                                                .lineLimit(1)
-                                            Spacer()
-                                        }
+                                        Text(playlist.name)
+                                            .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                                            .lineLimit(1)
+                                            .opacity(collapsed ? 0 : 1)
+                                        Spacer(minLength: 0)
                                     }
-                                    .frame(maxWidth: .infinity, alignment: collapsed ? .center : .leading)
-                                    .padding(.horizontal, collapsed ? 4 : 8)
+                                    .padding(.horizontal, 8)
                                     .padding(.vertical, 5)
                                     .background(
                                         RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -537,24 +536,8 @@ struct ContentView: View {
 
             Divider().opacity(0.35)
 
-            // Bottom Pinned Profile & Settings Row (above bottom NowPlayingBar clearance)
+            // Bottom Pinned Profile & Settings Row (same position in expanded & collapsed states)
             VStack(spacing: 6) {
-                if collapsed {
-                    Button {
-                        withAnimation(reduceMotion ? nil : SurTokens.Motion.transition) {
-                            preferences.isSidebarCollapsed = false
-                        }
-                    } label: {
-                        Image(systemName: "arrow.right.to.line")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 32, height: 28)
-                            .background(SurTokens.Colors.surfaceSubtle(.dark), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
-                    .buttonStyle(SurPressScaleButtonStyle())
-                    .help("Expand Sidebar (⌘\\)")
-                }
-
                 Button {
                     selectTab(.settings)
                 } label: {
@@ -567,24 +550,24 @@ struct ContentView: View {
                                 .font(.system(size: 12, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white)
                         }
-                        if !collapsed {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(preferences.userDisplayName.isEmpty ? "Sur Music" : preferences.userDisplayName)
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(1)
-                                Text("Account & Settings")
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "gearshape.fill")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(!showExpandedPlayer && selection == .settings ? Color.appleMusicRed : .secondary)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(preferences.userDisplayName.isEmpty ? "Sur Music" : preferences.userDisplayName)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Text("Account & Settings")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
                         }
+                        .opacity(collapsed ? 0 : 1)
+                        Spacer(minLength: 0)
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(!showExpandedPlayer && selection == .settings ? Color.appleMusicRed : .secondary)
+                            .opacity(collapsed ? 0 : 1)
                     }
-                    .frame(maxWidth: .infinity, alignment: collapsed ? .center : .leading)
-                    .padding(.horizontal, collapsed ? 4 : 8)
+                    .padding(.horizontal, 8)
                     .padding(.vertical, 6)
                     .background(
                         RoundedRectangle(cornerRadius: SurTokens.Radius.md, style: .continuous)
@@ -861,7 +844,7 @@ struct SidebarTabButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: isCollapsed ? 0 : 11) {
+            HStack(spacing: 11) {
                 ZStack {
                     if isSelected {
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -891,17 +874,15 @@ struct SidebarTabButton: View {
                 .frame(width: 28, height: 28)
                 .scaleEffect(isHovered ? 1.07 : 1.0)
 
-                if !isCollapsed {
-                    Text(title)
-                        .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium, design: .rounded))
-                        .foregroundStyle(isSelected ? .primary : .secondary)
-                        .lineLimit(1)
+                Text(title)
+                    .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium, design: .rounded))
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+                    .lineLimit(1)
+                    .opacity(isCollapsed ? 0 : 1)
 
-                    Spacer()
-                }
+                Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, alignment: isCollapsed ? .center : .leading)
-            .padding(.horizontal, isCollapsed ? 4 : 8)
+            .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .background {
                 if isSelected {
