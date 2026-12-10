@@ -14,7 +14,6 @@ struct ContentView: View {
     @State private var showLyrics: Bool = false
     @State private var showExpandedPlayer: Bool = false
     @State private var expandedPlayerMode: ExpandedNowPlayingView.PanelMode = .artwork
-    @State private var isSidebarCollapsed: Bool = false
     @State private var isCreatingPlaylist = false
     @State private var newPlaylistName = ""
     @State private var renamingPlaylist: Playlist?
@@ -43,16 +42,13 @@ struct ContentView: View {
 
     @ViewBuilder
     private var rootStage: some View {
-        ZStack(alignment: .bottom) {
+        ZStack(alignment: .topLeading) {
             HStack(spacing: 0) {
-                if !isSidebarCollapsed {
-                    modernSidebar
-                        .frame(width: 236)
-                        .zIndex(10)
-                        .transition(.move(edge: .leading).combined(with: .opacity))
+                modernSidebar
+                    .frame(width: preferences.isSidebarCollapsed ? 64 : 236)
+                    .zIndex(10)
 
-                    Divider().opacity(0.35)
-                }
+                Divider().opacity(0.35)
 
                 VStack(spacing: 0) {
                     if library.isScanning {
@@ -84,32 +80,6 @@ struct ContentView: View {
                             onOpenArtist: { track in openArtist(for: track) }
                         )
                         .zIndex(100)
-
-                        if isSidebarCollapsed && !showExpandedPlayer {
-                            VStack {
-                                HStack {
-                                    Button {
-                                        withAnimation(reduceMotion ? nil : SurTokens.Motion.transition) {
-                                            isSidebarCollapsed = false
-                                        }
-                                    } label: {
-                                        Image(systemName: "sidebar.left")
-                                            .font(.system(size: 13, weight: .semibold))
-                                            .foregroundStyle(.primary)
-                                            .frame(width: 32, height: 32)
-                                            .surGlass(in: Circle(), interactive: true)
-                                            .contentShape(Circle())
-                                    }
-                                    .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.92))
-                                    .padding(.leading, 82)
-                                    .padding(.top, 10)
-                                    .help("Show Navigation Sidebar (⌘\\)")
-                                    Spacer()
-                                }
-                                Spacer()
-                            }
-                            .zIndex(50)
-                        }
                     }
                     .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -121,6 +91,45 @@ struct ContentView: View {
                         .frame(width: 340)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
+            }
+
+            // Single fixed titlebar strip: sidebar toggle beside traffic lights + optional back button
+            if !showExpandedPlayer {
+                HStack(spacing: 6) {
+                    Button {
+                        withAnimation(reduceMotion ? nil : SurTokens.Motion.transition) {
+                            preferences.isSidebarCollapsed.toggle()
+                        }
+                    } label: {
+                        Image(systemName: "sidebar.left")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 28, height: 28)
+                            .surGlass(in: Circle(), interactive: true)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.92))
+                    .help(preferences.isSidebarCollapsed ? "Expand Sidebar (⌘\\)" : "Collapse Sidebar (⌘\\)")
+
+                    if activeOnlineArtist != nil || activeLibraryAlbum != nil {
+                        Button {
+                            activeOnlineArtist = nil
+                            activeLibraryAlbum = nil
+                        } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(.primary)
+                                .frame(width: 28, height: 28)
+                                .surGlass(in: Circle(), interactive: true)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.92))
+                        .help("Back")
+                    }
+                }
+                .padding(.leading, 76)
+                .padding(.top, 9)
+                .zIndex(150)
             }
 
             if !preferences.hasCompletedOnboarding {
@@ -218,7 +227,7 @@ struct ContentView: View {
             // Hidden button for ⌘\ keyboard shortcut to toggle sidebar
             Button("") {
                 withAnimation(reduceMotion ? nil : SurTokens.Motion.transition) {
-                    isSidebarCollapsed.toggle()
+                    preferences.isSidebarCollapsed.toggle()
                 }
             }
             .keyboardShortcut("\\", modifiers: [.command])
@@ -292,129 +301,136 @@ struct ContentView: View {
     // MARK: - Modern Liquid Glass Sidebar
 
     private var modernSidebar: some View {
-        VStack(spacing: 0) {
-            // Brand Header
+        let collapsed = preferences.isSidebarCollapsed
+        return VStack(spacing: 0) {
+            // Brand Header (below traffic lights + fixed toggle)
             HStack(spacing: 8) {
-                SurMusicBrandLockup(iconSize: 30, fontSize: 16.5)
-
-                Spacer(minLength: 4)
-
-                Button {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                        isSidebarCollapsed = true
-                    }
-                } label: {
-                    Image(systemName: "sidebar.left")
-                        .font(.system(size: 12, weight: .semibold))
-                        .frame(width: 26, height: 26)
-                        .liquidGlass(in: Circle(), interactive: true)
-                        .contentShape(Circle())
+                if collapsed {
+                    SurMusicLogoMark(size: 28)
+                        .frame(maxWidth: .infinity)
+                } else {
+                    SurMusicBrandLockup(iconSize: 28, fontSize: 16)
+                    Spacer(minLength: 4)
                 }
-                .buttonStyle(.plain)
-                .help("Collapse Sidebar (⌘\\)")
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 38)
+            .padding(.horizontal, collapsed ? 8 : 14)
+            .padding(.top, 44)
             .padding(.bottom, 10)
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
                     // Discover
                     VStack(alignment: .leading, spacing: 4) {
-                        SidebarSectionHeader(title: "Discover")
+                        if !collapsed {
+                            SidebarSectionHeader(title: "Discover")
+                        }
                         SidebarTabButton(
                             title: "Home",
                             systemImage: "house.fill",
-                            isSelected: !showExpandedPlayer && selection == .onlineBrowse
+                            isSelected: !showExpandedPlayer && selection == .onlineBrowse,
+                            isCollapsed: collapsed
                         ) { selectTab(.onlineBrowse) }
 
                         SidebarTabButton(
                             title: "Radio",
                             systemImage: "dot.radiowaves.left.and.right",
-                            isSelected: !showExpandedPlayer && selection == .onlineRadio
+                            isSelected: !showExpandedPlayer && selection == .onlineRadio,
+                            isCollapsed: collapsed
                         ) { selectTab(.onlineRadio) }
 
                         SidebarTabButton(
                             title: "Search",
                             systemImage: "magnifyingglass",
-                            isSelected: !showExpandedPlayer && selection == .onlineSearch
+                            isSelected: !showExpandedPlayer && selection == .onlineSearch,
+                            isCollapsed: collapsed
                         ) { selectTab(.onlineSearch) }
                     }
 
                     // Library
                     VStack(alignment: .leading, spacing: 4) {
-                        SidebarSectionHeader(title: "Library")
+                        if !collapsed {
+                            SidebarSectionHeader(title: "Library")
+                        }
                         SidebarTabButton(
                             title: "Recently Added",
                             systemImage: "clock.fill",
-                            isSelected: !showExpandedPlayer && selection == .recentlyAdded
+                            isSelected: !showExpandedPlayer && selection == .recentlyAdded,
+                            isCollapsed: collapsed
                         ) { selectTab(.recentlyAdded) }
 
                         SidebarTabButton(
                             title: "History",
                             systemImage: "clock.arrow.circlepath",
-                            isSelected: !showExpandedPlayer && selection == .history
+                            isSelected: !showExpandedPlayer && selection == .history,
+                            isCollapsed: collapsed
                         ) { selectTab(.history) }
 
                         SidebarTabButton(
                             title: "Statistics",
                             systemImage: "chart.bar.fill",
-                            isSelected: !showExpandedPlayer && selection == .stats
+                            isSelected: !showExpandedPlayer && selection == .stats,
+                            isCollapsed: collapsed
                         ) { selectTab(.stats) }
 
                         SidebarTabButton(
                             title: "Artists",
                             systemImage: "music.mic",
-                            isSelected: !showExpandedPlayer && selection == .artists
+                            isSelected: !showExpandedPlayer && selection == .artists,
+                            isCollapsed: collapsed
                         ) { selectTab(.artists) }
 
                         SidebarTabButton(
                             title: "Albums",
                             systemImage: "square.stack.fill",
-                            isSelected: !showExpandedPlayer && selection == .albums
+                            isSelected: !showExpandedPlayer && selection == .albums,
+                            isCollapsed: collapsed
                         ) { selectTab(.albums) }
 
                         SidebarTabButton(
                             title: "Favorites",
                             systemImage: "heart.fill",
-                            isSelected: !showExpandedPlayer && selection == .favorites
+                            isSelected: !showExpandedPlayer && selection == .favorites,
+                            isCollapsed: collapsed
                         ) { selectTab(.favorites) }
 
                         SidebarTabButton(
                             title: "Downloaded",
                             systemImage: "arrow.down.circle.fill",
-                            isSelected: !showExpandedPlayer && selection == .downloaded
+                            isSelected: !showExpandedPlayer && selection == .downloaded,
+                            isCollapsed: collapsed
                         ) { selectTab(.downloaded) }
                     }
 
                     // Playlists
                     VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 8) {
-                            SidebarSectionHeader(title: "Playlists")
-                            Spacer()
-                            Button {
-                                PlaylistImporterWindowController.shared.show(library: library) { created in
-                                    selectTab(.playlist(created.id))
+                        if !collapsed {
+                            HStack(spacing: 8) {
+                                SidebarSectionHeader(title: "Playlists")
+                                Spacer()
+                                Button {
+                                    PlaylistImporterWindowController.shared.show(library: library) { created in
+                                        selectTab(.playlist(created.id))
+                                    }
+                                } label: {
+                                    Image(systemName: "tray.and.arrow.down")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(.secondary)
                                 }
-                            } label: {
-                                Image(systemName: "tray.and.arrow.down")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(.secondary)
-                            }
-                            .buttonStyle(.plain)
-                            .help("Import Playlist (Spotify / Apple Music / CSV)")
+                                .buttonStyle(.plain)
+                                .help("Import Playlist (Spotify / Apple Music / CSV)")
 
-                            Button {
-                                newPlaylistName = ""
-                                isCreatingPlaylist = true
-                            } label: {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(.secondary)
+                                Button {
+                                    newPlaylistName = ""
+                                    isCreatingPlaylist = true
+                                } label: {
+                                    Image(systemName: "plus")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .padding(.trailing, 8)
+                                .help("New Playlist")
                             }
-                            .buttonStyle(.plain)
-                            .padding(.trailing, 8)
-                            .help("New Playlist")
                         }
 
                         if library.playlists.isEmpty {
@@ -425,14 +441,18 @@ struct ContentView: View {
                                 HStack(spacing: 8) {
                                     Image(systemName: "plus.circle")
                                         .foregroundStyle(Color.appleMusicRed)
-                                    Text("Create Playlist")
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(.secondary)
+                                    if !collapsed {
+                                        Text("Create Playlist")
+                                            .font(.system(size: 12, weight: .medium))
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
-                                .padding(.horizontal, 10)
+                                .frame(maxWidth: .infinity, alignment: collapsed ? .center : .leading)
+                                .padding(.horizontal, collapsed ? 4 : 10)
                                 .padding(.vertical, 6)
                             }
                             .buttonStyle(.plain)
+                            .help("Create Playlist")
                         } else {
                             ForEach(library.playlists) { playlist in
                                 let isSelected = !showExpandedPlayer && selection == .playlist(playlist.id)
@@ -460,13 +480,15 @@ struct ContentView: View {
                                                 }
                                         }
 
-                                        Text(playlist.name)
-                                            .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                                            .lineLimit(1)
-
-                                        Spacer()
+                                        if !collapsed {
+                                            Text(playlist.name)
+                                                .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                                                .lineLimit(1)
+                                            Spacer()
+                                        }
                                     }
-                                    .padding(.horizontal, 8)
+                                    .frame(maxWidth: .infinity, alignment: collapsed ? .center : .leading)
+                                    .padding(.horizontal, collapsed ? 4 : 8)
                                     .padding(.vertical, 5)
                                     .background(
                                         RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -475,6 +497,7 @@ struct ContentView: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .help(playlist.name)
                                 .contextMenu {
                                     Button("Play") {
                                         let tracks = library.tracks(in: playlist)
@@ -519,21 +542,24 @@ struct ContentView: View {
                                 .font(.system(size: 12, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white)
                         }
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(preferences.userDisplayName.isEmpty ? "Sur Music" : preferences.userDisplayName)
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                            Text("Account & Settings")
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(.secondary)
+                        if !collapsed {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(preferences.userDisplayName.isEmpty ? "Sur Music" : preferences.userDisplayName)
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                Text("Account & Settings")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "gearshape.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(!showExpandedPlayer && selection == .settings ? Color.appleMusicRed : .secondary)
                         }
-                        Spacer()
-                        Image(systemName: "gearshape.fill")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(!showExpandedPlayer && selection == .settings ? Color.appleMusicRed : .secondary)
                     }
-                    .padding(.horizontal, 8)
+                    .frame(maxWidth: .infinity, alignment: collapsed ? .center : .leading)
+                    .padding(.horizontal, collapsed ? 4 : 8)
                     .padding(.vertical, 6)
                     .background(
                         RoundedRectangle(cornerRadius: SurTokens.Radius.md, style: .continuous)
@@ -803,13 +829,14 @@ struct SidebarTabButton: View {
     let title: String
     let systemImage: String
     let isSelected: Bool
+    var isCollapsed: Bool = false
     let action: () -> Void
 
     @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 11) {
+            HStack(spacing: isCollapsed ? 0 : 11) {
                 ZStack {
                     if isSelected {
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -839,14 +866,17 @@ struct SidebarTabButton: View {
                 .frame(width: 28, height: 28)
                 .scaleEffect(isHovered ? 1.07 : 1.0)
 
-                Text(title)
-                    .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium, design: .rounded))
-                    .foregroundStyle(isSelected ? .primary : .secondary)
-                    .lineLimit(1)
+                if !isCollapsed {
+                    Text(title)
+                        .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium, design: .rounded))
+                        .foregroundStyle(isSelected ? .primary : .secondary)
+                        .lineLimit(1)
 
-                Spacer()
+                    Spacer()
+                }
             }
-            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, alignment: isCollapsed ? .center : .leading)
+            .padding(.horizontal, isCollapsed ? 4 : 8)
             .padding(.vertical, 5)
             .background {
                 if isSelected {
@@ -861,6 +891,7 @@ struct SidebarTabButton: View {
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
+        .help(title)
         .onHover { hovering in
             withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
                 isHovered = hovering
