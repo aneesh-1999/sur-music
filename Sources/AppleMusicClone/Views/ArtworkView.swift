@@ -189,6 +189,7 @@ struct ArtworkView: View {
     var artworkURL: URL? = nil
     var cornerRadius: CGFloat = 8
     var shadowRadius: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Color.clear
@@ -214,6 +215,8 @@ struct ArtworkView: View {
                     .strokeBorder(.white.opacity(0.10), lineWidth: 0.6)
             )
             .shadow(color: .black.opacity(shadowRadius > 0 ? 0.25 : 0), radius: shadowRadius, y: shadowRadius / 2)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: artworkURL)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: data)
     }
 
     private var placeholder: some View {

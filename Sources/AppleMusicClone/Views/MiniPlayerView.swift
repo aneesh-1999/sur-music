@@ -1,21 +1,59 @@
+import AppKit
 import SwiftUI
 
-/// Compact floating Apple Music MiniPlayer window.
+/// Floating Sur Music MiniPlayer window with compact/large toggle, always-on-top pin, and artwork palette backdrop.
 struct MiniPlayerView: View {
     @Bindable var player: AudioPlayerEngine
     @State private var isHovered = false
+    @State private var isLarge = false
+    @State private var isAlwaysOnTop = false
+    @State private var ambientPalette: SurArtworkPalette = .fallback
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var cardWidth: CGFloat { isLarge ? 360 : 280 }
 
     var body: some View {
         VStack(spacing: 0) {
-            ZStack {
+            ZStack(alignment: .topTrailing) {
                 ArtworkView(data: player.currentTrack?.artworkData, artworkURL: player.currentTrack?.artworkURL, cornerRadius: 0)
-                    .frame(width: 280, height: 280)
+                    .frame(width: cardWidth, height: cardWidth)
 
                 if isHovered || player.currentTrack == nil {
-                    Color.black.opacity(0.45)
+                    Color.black.opacity(0.42)
                         .transition(.opacity)
 
+                    // Top-right window controls: Always-on-Top pin + Compact/Large resize
+                    HStack(spacing: 6) {
+                        Button {
+                            isAlwaysOnTop.toggle()
+                            applyWindowLevel(isAlwaysOnTop)
+                        } label: {
+                            Image(systemName: isAlwaysOnTop ? "pin.fill" : "pin")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(isAlwaysOnTop ? Color.appleMusicRed : .white)
+                                .frame(width: 26, height: 26)
+                                .surGlass(in: Circle(), interactive: true)
+                        }
+                        .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.90))
+                        .help(isAlwaysOnTop ? "Unpin from Top" : "Always on Top")
+
+                        Button {
+                            withAnimation(reduceMotion ? nil : SurTokens.Motion.transition) {
+                                isLarge.toggle()
+                            }
+                        } label: {
+                            Image(systemName: isLarge ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 26, height: 26)
+                                .surGlass(in: Circle(), interactive: true)
+                        }
+                        .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.90))
+                        .help(isLarge ? "Compact Size" : "Large Size")
+                    }
+                    .padding(10)
+
+                    // Centered Transport Controls
                     HStack(spacing: 18) {
                         Button {
                             player.playPrevious()
@@ -53,9 +91,10 @@ struct MiniPlayerView: View {
                         .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.92))
                         .disabled(player.currentTrack == nil)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .frame(width: 280, height: 280)
+            .frame(width: cardWidth, height: cardWidth)
             .onHover { hovering in
                 withAnimation(reduceMotion ? nil : SurTokens.Motion.press) {
                     isHovered = hovering
@@ -82,9 +121,22 @@ struct MiniPlayerView: View {
                 }
             }
             .padding(12)
-            .frame(width: 280)
-            .liquidGlass(in: RoundedRectangle(cornerRadius: 0, style: .continuous))
+            .frame(width: cardWidth)
+            .background(ambientPalette.primary.opacity(0.14))
+            .surGlass(in: RoundedRectangle(cornerRadius: 0, style: .continuous))
         }
-        .frame(width: 280)
+        .frame(width: cardWidth)
+        .background(SurAmbientPaletteBackground(palette: ambientPalette))
+        .task(id: player.currentTrack?.id) {
+            ambientPalette = await SurArtworkPaletteCache.shared.palette(for: player.currentTrack)
+        }
+    }
+
+    private func applyWindowLevel(_ pinned: Bool) {
+        if let win = NSApplication.shared.windows.first(where: {
+            $0.title == "Sur Music MiniPlayer" || ($0.identifier?.rawValue.contains("miniplayer") == true)
+        }) {
+            win.level = pinned ? .floating : .normal
+        }
     }
 }
