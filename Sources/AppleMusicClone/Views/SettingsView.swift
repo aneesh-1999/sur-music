@@ -15,16 +15,26 @@ struct SettingsView: View {
     @State private var accountSync = AccountSyncService.shared
     @State private var loginProvider: AccountSyncService.Provider?
     @State private var ambientPalette: SurArtworkPalette = .fallback
+    @State private var searchQuery = ""
+
+    private func matchesSearch(_ keywords: String) -> Bool {
+        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return true }
+        return keywords.localizedCaseInsensitiveContains(q)
+    }
 
     private let speeds: [Float] = [0.75, 1.0, 1.25, 1.5]
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                HStack {
+                HStack(spacing: 14) {
                     Text("Settings")
                         .font(SurTokens.TypeScale.pageTitle)
                     Spacer()
+                    TextField("Search settings...", text: $searchQuery)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(maxWidth: 240)
                     if let statusBanner {
                         Text(statusBanner)
                             .font(.caption.weight(.semibold))
@@ -67,6 +77,7 @@ struct SettingsView: View {
                 }
 
                 // 0. Appearance & Themes
+                if matchesSearch("appearance background theme accent color zoom ui scale mini player") {
                 SettingsCard(title: "Appearance", icon: "paintbrush.fill") {
                     VStack(alignment: .leading, spacing: 16) {
                         VStack(alignment: .leading, spacing: 10) {
@@ -196,6 +207,7 @@ struct SettingsView: View {
                             }
                         }
                     }
+                }
                 }
 
                 // 1. Playback

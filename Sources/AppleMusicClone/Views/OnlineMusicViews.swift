@@ -538,17 +538,16 @@ struct OnlineBrowseView: View {
                                 }
                             }
 
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                LazyHStack(spacing: 16) {
-                                    ForEach(library.recentlyPlayed.prefix(15)) { track in
-                                        OnlineTrackCard(
-                                            track: track,
-                                            contextTracks: library.recentlyPlayed,
-                                            player: player,
-                                            library: library
-                                        )
-                                        .frame(width: 168)
-                                    }
+                            SurHorizontalShelf(itemCount: library.recentlyPlayed.prefix(15).count, spacing: 16) {
+                                ForEach(Array(library.recentlyPlayed.prefix(15).enumerated()), id: \.element.id) { idx, track in
+                                    OnlineTrackCard(
+                                        track: track,
+                                        contextTracks: library.recentlyPlayed,
+                                        player: player,
+                                        library: library
+                                    )
+                                    .frame(width: 168)
+                                    .id(idx)
                                 }
                             }
                         }
@@ -573,17 +572,16 @@ struct OnlineBrowseView: View {
                                 .foregroundStyle(Color.appleMusicRed)
                             }
 
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                LazyHStack(spacing: 16) {
-                                    ForEach(becauseTracks.prefix(15)) { track in
-                                        OnlineTrackCard(
-                                            track: track,
-                                            contextTracks: becauseTracks,
-                                            player: player,
-                                            library: library
-                                        )
-                                        .frame(width: 168)
-                                    }
+                            SurHorizontalShelf(itemCount: becauseTracks.prefix(15).count, spacing: 16) {
+                                ForEach(Array(becauseTracks.prefix(15).enumerated()), id: \.element.id) { idx, track in
+                                    OnlineTrackCard(
+                                        track: track,
+                                        contextTracks: becauseTracks,
+                                        player: player,
+                                        library: library
+                                    )
+                                    .frame(width: 168)
+                                    .id(idx)
                                 }
                             }
                         }

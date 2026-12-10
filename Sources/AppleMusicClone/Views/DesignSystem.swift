@@ -518,6 +518,63 @@ struct SurPlayingBars: View {
     }
 }
 
+// MARK: - Horizontal Shelf with Hover Scroll Arrows
+
+struct SurHorizontalShelf<Content: View>: View {
+    let itemCount: Int
+    var spacing: CGFloat = 16
+    @ViewBuilder let content: () -> Content
+
+    @State private var isHovered = false
+    @State private var scrollOffsetIndex: Int = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ZStack {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: spacing) {
+                        content()
+                    }
+                    .padding(.vertical, 2)
+                }
+
+                if isHovered && itemCount > 3 {
+                    HStack {
+                        SurRoundIconButton(systemImage: "chevron.left", size: 30, iconSize: 12) {
+                            let target = max(0, scrollOffsetIndex - 3)
+                            scrollOffsetIndex = target
+                            withAnimation(reduceMotion ? nil : SurTokens.Motion.transition) {
+                                proxy.scrollTo(target, anchor: .leading)
+                            }
+                        }
+                        .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
+                        .opacity(scrollOffsetIndex > 0 ? 1 : 0.4)
+
+                        Spacer()
+
+                        SurRoundIconButton(systemImage: "chevron.right", size: 30, iconSize: 12) {
+                            let target = min(max(0, itemCount - 1), scrollOffsetIndex + 3)
+                            scrollOffsetIndex = target
+                            withAnimation(reduceMotion ? nil : SurTokens.Motion.transition) {
+                                proxy.scrollTo(target, anchor: .trailing)
+                            }
+                        }
+                        .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
+                    }
+                    .padding(.horizontal, 6)
+                    .transition(.opacity)
+                }
+            }
+            .onHover { hovering in
+                withAnimation(reduceMotion ? nil : SurTokens.Motion.press) {
+                    isHovered = hovering
+                }
+            }
+        }
+    }
+}
+
 // MARK: - Empty State & Skeleton
 
 struct SurSkeletonBox: View {
