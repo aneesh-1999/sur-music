@@ -15,16 +15,23 @@ struct NowPlayingBar: View {
     @State private var showOptionsPopover = false
     @State private var showPlaylistPopover = false
     @State private var showEqualizerPopover = false
+    @State private var ambientPalette: SurArtworkPalette = .fallback
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var preferences: AppPreferences { .shared }
 
     var body: some View {
-        switch preferences.miniPlayerLayout {
-        case .standard:
-            standardBar
-        case .compact:
-            compactBar
-        case .artworkOnly:
-            artworkOnlyBar
+        Group {
+            switch preferences.miniPlayerLayout {
+            case .standard:
+                standardBar
+            case .compact:
+                compactBar
+            case .artworkOnly:
+                artworkOnlyBar
+            }
+        }
+        .task(id: player.currentTrack?.id) {
+            ambientPalette = await SurArtworkPaletteCache.shared.palette(for: player.currentTrack)
         }
     }
 
@@ -112,13 +119,48 @@ struct NowPlayingBar: View {
                         }
                     } label: {
                         let isFav = library.tracks.first(where: { $0.id == track.id || (track.videoId != nil && $0.videoId == track.videoId) })?.isFavorite ?? track.isFavorite
-                        Image(systemName: isFav ? "heart.fill" : "heart")
-                            .font(.system(size: 14))
+                        Image(systemName: isFav ? "star.fill" : "star")
+                            .font(.system(size: 13.5, weight: .semibold))
                             .foregroundStyle(isFav ? Color.appleMusicRed : .secondary)
                             .frame(width: 28, height: 28)
                             .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.90))
+                    .help("Favorite")
+
+                    Menu {
+                        Button {
+                            player.playNextInQueue(track)
+                        } label: {
+                            Label("Play Next", systemImage: "text.insert")
+                        }
+                        Button {
+                            player.appendToQueue(track)
+                        } label: {
+                            Label("Add to Queue", systemImage: "text.append")
+                        }
+                        Button {
+                            showPlaylistPopover.toggle()
+                        } label: {
+                            Label("Add to Playlist...", systemImage: "plus.rectangle.on.folder")
+                        }
+                        Divider()
+                        Button {
+                            onOpenArtist?(track)
+                        } label: {
+                            Label("Go to Artist", systemImage: "music.mic")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 26, height: 26)
+                            .contentShape(Circle())
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("More Options")
                 } else {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(.quaternary.opacity(0.5))
@@ -168,7 +210,7 @@ struct NowPlayingBar: View {
                             .shadow(color: Color.appleMusicRed.opacity(0.4), radius: 8, y: 2)
                             .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.92))
                     .disabled(player.currentTrack == nil)
 
                     GlassIconButton(systemName: "forward.fill", size: 15, disabled: player.currentTrack == nil) {
@@ -317,7 +359,7 @@ struct NowPlayingBar: View {
                     isActive: showExpandedPlayer,
                     helpText: showExpandedPlayer ? "Collapse Now Playing" : "Expand Now Playing"
                 ) {
-                    withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) {
+                    withAnimation(reduceMotion ? nil : SurTokens.Motion.transition) {
                         showExpandedPlayer.toggle()
                     }
                 }
@@ -330,10 +372,15 @@ struct NowPlayingBar: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 10)
-        .liquidGlass(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .background(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(ambientPalette.primary.opacity(0.14))
+        )
+        .surGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .shadow(color: .black.opacity(0.24), radius: 22, y: 10)
-        .padding(.horizontal, 16)
-        .padding(.bottom, 12)
+        .frame(maxWidth: 1120)
+        .padding(.horizontal, 28)
+        .padding(.bottom, 14)
     }
 
     @ViewBuilder
