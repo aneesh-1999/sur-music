@@ -127,7 +127,7 @@ struct ContentView: View {
                         .help("Back")
                     }
                 }
-                .padding(.leading, 76)
+                .padding(.leading, 78)
                 .padding(.top, 9)
                 .zIndex(150)
             }
@@ -286,8 +286,11 @@ struct ContentView: View {
             .transition(.opacity.combined(with: .scale(scale: 0.985)))
         } else {
             detailView
+                .safeAreaInset(edge: .top) {
+                    Color.clear.frame(height: 32)
+                }
                 .safeAreaInset(edge: .bottom) {
-                    Color.clear.frame(height: 92)
+                    Color.clear.frame(height: 102)
                 }
                 .background {
                     SurAmbientPaletteBackground(palette: ambientPalette)
@@ -347,6 +350,9 @@ struct ContentView: View {
                     }
 
                     // Library
+                    if collapsed {
+                        Divider().opacity(0.25).padding(.horizontal, 10)
+                    }
                     VStack(alignment: .leading, spacing: 4) {
                         if !collapsed {
                             SidebarSectionHeader(title: "Library")
@@ -402,6 +408,9 @@ struct ContentView: View {
                     }
 
                     // Playlists
+                    if collapsed {
+                        Divider().opacity(0.25).padding(.horizontal, 10)
+                    }
                     VStack(alignment: .leading, spacing: 4) {
                         if !collapsed {
                             HStack(spacing: 8) {
@@ -530,6 +539,22 @@ struct ContentView: View {
 
             // Bottom Pinned Profile & Settings Row (above bottom NowPlayingBar clearance)
             VStack(spacing: 6) {
+                if collapsed {
+                    Button {
+                        withAnimation(reduceMotion ? nil : SurTokens.Motion.transition) {
+                            preferences.isSidebarCollapsed = false
+                        }
+                    } label: {
+                        Image(systemName: "arrow.right.to.line")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 32, height: 28)
+                            .background(SurTokens.Colors.surfaceSubtle(.dark), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    .buttonStyle(SurPressScaleButtonStyle())
+                    .help("Expand Sidebar (⌘\\)")
+                }
+
                 Button {
                     selectTab(.settings)
                 } label: {

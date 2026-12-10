@@ -138,8 +138,8 @@ struct NowPlayingBar: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            // CENTER ZONE: Transport Controls + Modern Scrubber
-            VStack(spacing: 5) {
+            // CENTER ZONE: Transport Controls + Slim Progress Row
+            VStack(spacing: 4) {
                 HStack(spacing: 18) {
                     GlassIconButton(
                         systemName: "shuffle",
@@ -150,7 +150,7 @@ struct NowPlayingBar: View {
                         player.toggleShuffle()
                     }
 
-                    GlassIconButton(systemName: "backward.fill", size: 15, disabled: player.currentTrack == nil) {
+                    GlassIconButton(systemName: "backward.fill", size: 14, disabled: player.currentTrack == nil, helpText: "Previous") {
                         player.playPrevious()
                     }
 
@@ -159,24 +159,25 @@ struct NowPlayingBar: View {
                     } label: {
                         ZStack {
                             Image(systemName: player.showsPauseIcon ? "pause.fill" : "play.fill")
-                                .font(.system(size: 15, weight: .bold))
+                                .font(.system(size: 14, weight: .bold))
                                 .foregroundStyle(.white)
                             if player.isLoadingStream && player.wantsToPlay {
                                 ProgressView()
                                     .controlSize(.mini)
                                     .tint(.white)
-                                    .offset(x: 11, y: -11)
+                                    .offset(x: 10, y: -10)
                             }
                         }
-                        .frame(width: 36, height: 36)
+                        .frame(width: 32, height: 32)
                         .background(Color.appleMusicRed.gradient, in: Circle())
-                        .shadow(color: Color.appleMusicRed.opacity(0.4), radius: 8, y: 2)
+                        .shadow(color: Color.appleMusicRed.opacity(0.35), radius: 6, y: 2)
                         .contentShape(Circle())
                     }
                     .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.92))
                     .disabled(player.currentTrack == nil)
+                    .help(player.showsPauseIcon ? "Pause (Space)" : "Play (Space)")
 
-                    GlassIconButton(systemName: "forward.fill", size: 15, disabled: player.currentTrack == nil) {
+                    GlassIconButton(systemName: "forward.fill", size: 14, disabled: player.currentTrack == nil, helpText: "Next") {
                         player.playNext()
                     }
 
@@ -234,16 +235,22 @@ struct NowPlayingBar: View {
                 QueuePopoverView(player: player)
             }
         }
-        .frame(height: 52)
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .frame(height: 72)
-        .background(
+        .frame(height: 76)
+        .background {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(ambientPalette.primary.opacity(0.14))
-        )
-        .surGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .shadow(color: .black.opacity(0.22), radius: 20, y: 8)
+                .fill(.regularMaterial)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(ambientPalette.primary.opacity(0.12))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .strokeBorder(.primary.opacity(0.10), lineWidth: 0.9)
+                )
+        }
+        .shadow(color: .black.opacity(0.28), radius: 22, y: 8)
         .padding(.horizontal, 20)
         .padding(.bottom, 14)
     }
