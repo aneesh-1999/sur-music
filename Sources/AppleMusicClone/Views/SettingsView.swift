@@ -438,6 +438,26 @@ struct SettingsView: View {
                 // 3. Lyrics
                 SettingsCard(title: "Lyrics", icon: "quote.bubble.fill") {
                     VStack(alignment: .leading, spacing: 16) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Global Timing Correction")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text("Default look-ahead offset applied to synced lyrics (default +180 ms)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Stepper(
+                                "\(Int(preferences.lyricsBaseCorrectionMs.rounded())) ms",
+                                value: $preferences.lyricsBaseCorrectionMs,
+                                in: -1000...1000,
+                                step: 20
+                            )
+                            .frame(width: 170)
+                        }
+
+                        Divider().opacity(0.4)
+
                         Toggle(isOn: $preferences.lyricsAutoScroll) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Auto-Scroll Synced Lyrics")

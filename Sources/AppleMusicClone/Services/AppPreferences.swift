@@ -115,6 +115,7 @@ final class AppPreferences {
         static let animatedCanvasEnabled = "surmusic.animatedCanvasEnabled"
         static let crossfadeSeconds = "surmusic.crossfadeSeconds"
         static let lyricsOffsetsMs = "surmusic.lyricsOffsetsMs"
+        static let lyricsBaseCorrectionMs = "surmusic.lyricsBaseCorrectionMs"
         static let hasCompletedOnboarding = "surmusic.hasCompletedOnboarding"
         static let userDisplayName = "surmusic.userDisplayName"
         static let accentTheme = "surmusic.accentTheme"
@@ -223,6 +224,13 @@ final class AppPreferences {
         }
     }
 
+    /// Global base correction in milliseconds (default +180 ms), configurable by user.
+    var lyricsBaseCorrectionMs: Double {
+        didSet {
+            UserDefaults.standard.set(lyricsBaseCorrectionMs, forKey: Keys.lyricsBaseCorrectionMs)
+        }
+    }
+
     /// Per-track lyrics timing offsets in milliseconds.
     var lyricsOffsetsMs: [String: Double] {
         didSet {
@@ -281,6 +289,36 @@ final class AppPreferences {
         let key = playbackKey(for: track)
         guard lastPlaybackTrackKey == key else { return 0 }
         return max(0, lastPlaybackTime)
+    }
+
+    enum AudioSourceKind: String {
+        case local = "Local File"
+        case jiosaavn = "JioSaavn"
+        case youtube = "YouTube"
+
+        static func detect(from track: Track?) -> AudioSourceKind {
+            guard let track else { return .local }
+            if !track.isOnline { return .local }
+            let urlStr = track.url.absoluteString.lowercased()
+            if urlStr.contains("saavn") || urlStr.contains("jiosaavn") || (track.videoId ?? "").hasPrefix("saavn_") {
+                return .jiosaavn
+            }
+            return .youtube
+        }
+    }
+
+    func sourceBaseOffsetMs(for kind: AudioSourceKind) -> Double {
+        switch kind {
+        case .local: return 0
+        case .jiosaavn: return 0
+        case .youtube: return 0
+        }
+    }
+
+    func effectiveLyricsOffsetMs(for track: Track?) -> Double {
+        let trackOffset = track.map { lyricsOffsetMs(for: $0) } ?? 0
+        let sourceOffset = sourceBaseOffsetMs(for: AudioSourceKind.detect(from: track))
+        return lyricsBaseCorrectionMs + sourceOffset + trackOffset
     }
 
     func lyricsOffsetMs(for track: Track) -> Double {
@@ -371,6 +409,12 @@ final class AppPreferences {
             self.crossfadeSeconds = max(0, min(12, UserDefaults.standard.double(forKey: Keys.crossfadeSeconds)))
         } else {
             self.crossfadeSeconds = 3.0
+        }
+
+        if UserDefaults.standard.object(forKey: Keys.lyricsBaseCorrectionMs) != nil {
+            self.lyricsBaseCorrectionMs = UserDefaults.standard.double(forKey: Keys.lyricsBaseCorrectionMs)
+        } else {
+            self.lyricsBaseCorrectionMs = 180
         }
 
         if let savedOffsets = UserDefaults.standard.dictionary(forKey: Keys.lyricsOffsetsMs) as? [String: Double] {

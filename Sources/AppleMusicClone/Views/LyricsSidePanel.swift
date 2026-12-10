@@ -34,18 +34,8 @@ struct LyricsSidePanel: View {
         return preferences.lyricsOffsetMs(for: track)
     }
 
-    private var activeIndex: Int? {
-        guard let result, result.isSynced else { return nil }
-        let t = player.currentTime + 0.18 + (currentOffsetMs / 1000.0)
-        var currentIdx: Int?
-        for (idx, line) in result.lines.enumerated() {
-            if let lineTime = line.time, lineTime <= t {
-                currentIdx = idx
-            } else {
-                break
-            }
-        }
-        return currentIdx
+    private var effectiveOffsetSeconds: TimeInterval {
+        preferences.effectiveLyricsOffsetMs(for: player.currentTrack) / 1000.0
     }
 
     var body: some View {
@@ -102,164 +92,19 @@ struct LyricsSidePanel: View {
                             .padding(.bottom, 6)
                     }
 
-                    GeometryReader { geo in
-                        let bottomPad = max(180, geo.size.height * 0.55)
-                        ScrollViewReader { proxy in
-                            ScrollView(showsIndicators: false) {
-                                LazyVStack(alignment: .leading, spacing: 24) {
-                                    Spacer().frame(height: 18)
-
-                                    ForEach(Array(result.lines.enumerated()), id: \.element.id) { idx, line in
-                                        let isActive = idx == activeIndex
-                                        let isNextLine = activeIndex.map { idx == $0 + 1 } ?? false
-                                        let isHovered = hoveredLineID == line.id
-                                        let distance = activeIndex.map { abs(idx - $0) } ?? 0
-                                        let opacity: Double = {
-                                            if !result.isSynced { return 0.92 }
-                                            if isActive { return 1.0 }
-                                            if isHovered { return 0.94 }
-                                            if isNextLine { return 0.72 }
-                                            switch distance {
-                                            case 1: return 0.50
-                                            case 2: return 0.34
-                                            default: return 0.22
-                                            }
-                                        }()
-                                        let blurRadius: CGFloat = {
-                                            guard result.isSynced, !isActive, !isNextLine, !isHovered, !isPanelHovered else { return 0 }
-                                            switch distance {
-                                            case 1: return 0.5
-                                            case 2: return 1.1
-                                            default: return 2.0
-                                            }
-                                        }()
-
-                                        let isSelectedForQuote = selectedLineIDs.contains(line.id)
-
-                                        HStack(alignment: .center, spacing: 10) {
-                                            if isSelectingQuote {
-                                                Image(systemName: isSelectedForQuote ? "checkmark.circle.fill" : "circle")
-                                                    .font(.system(size: 16, weight: .semibold))
-                                                    .foregroundStyle(isSelectedForQuote ? Color.appleMusicRed : .white.opacity(0.45))
-                                            }
-
-                                            VStack(alignment: .leading, spacing: 5) {
-                                                Group {
-                                                    if isActive && !isSelectingQuote && preferences.lyricsWordByWord && !line.words.isEmpty {
-                                                        KaraokeActiveLineView(
-                                                            line: line,
-                                                            player: player,
-                                                            offsetMs: currentOffsetMs,
-                                                            fontSize: preferences.lyricsFontSize.activeFontSize
-                                                        )
-                                                    } else {
-                                                        Text(line.text)
-                                                            .font(.system(
-                                                                size: isActive ? preferences.lyricsFontSize.activeFontSize : preferences.lyricsFontSize.inactiveFontSize,
-                                                                weight: isActive ? .bold : .semibold,
-                                                                design: .rounded
-                                                            ))
-                                                            .foregroundStyle(.white.opacity(isSelectingQuote ? (isSelectedForQuote ? 1.0 : 0.55) : opacity))
-                                                    }
-                                                }
-                                                .shadow(color: isActive ? .white.opacity(0.32) : .clear, radius: isActive ? 10 : 0)
-                                                .blur(radius: isSelectingQuote ? 0 : blurRadius)
-                                                .scaleEffect((isActive && !isSelectingQuote) ? 1.03 : 1.0, anchor: .leading)
-
-                                                if preferences.lyricsRomanizeEnabled,
-                                                   let romanized = LyricsService.romanize(line.text) {
-                                                    Text(romanized)
-                                                        .font(.system(
-                                                            size: max(13, (isActive ? preferences.lyricsFontSize.activeFontSize : preferences.lyricsFontSize.inactiveFontSize) * 0.56),
-                                                            weight: .medium,
-                                                            design: .rounded
-                                                        ))
-                                                        .foregroundStyle(.white.opacity(isActive ? 0.80 : max(0.28, opacity * 0.72)))
-                                                        .blur(radius: isSelectingQuote ? 0 : blurRadius * 0.7)
-                                                }
-
-                                                if let translated = translatedLines[line.id] {
-                                                    Text(translated)
-                                                        .font(.system(
-                                                            size: max(13, (isActive ? preferences.lyricsFontSize.activeFontSize : preferences.lyricsFontSize.inactiveFontSize) * 0.58),
-                                                            weight: .medium,
-                                                            design: .rounded
-                                                        ))
-                                                        .foregroundStyle(Color.appleMusicRed.opacity(isActive ? 0.95 : max(0.40, opacity * 0.85)))
-                                                        .blur(radius: isSelectingQuote ? 0 : blurRadius * 0.7)
-                                                }
-                                            }
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                                            if !isSelectingQuote && isHovered {
-                                                Button {
-                                                    if let track = player.currentTrack {
-                                                        LyricQuoteWindowController.shared.show(track: track, lines: [line.text])
-                                                    }
-                                                } label: {
-                                                    Image(systemName: "quote.opening")
-                                                        .font(.system(size: 12, weight: .semibold))
-                                                        .foregroundStyle(.white.opacity(0.85))
-                                                        .padding(7)
-                                                        .background(.white.opacity(0.14), in: Circle())
-                                                }
-                                                .buttonStyle(.plain)
-                                                .help("Share this lyric line as a card")
-                                                .transition(.opacity)
-                                            }
-                                        }
-                                        .animation(.spring(response: 0.38, dampingFraction: 0.84), value: activeIndex)
-                                        .animation(.easeOut(duration: 0.16), value: isHovered)
-                                        .animation(.easeOut(duration: 0.2), value: isPanelHovered)
-                                        .id(line.id)
-                                        .contentShape(Rectangle())
-                                        .onHover { hovering in
-                                            hoveredLineID = hovering ? line.id : (hoveredLineID == line.id ? nil : hoveredLineID)
-                                        }
-                                        .onTapGesture {
-                                            if isSelectingQuote {
-                                                toggleQuoteLineSelection(line.id)
-                                            } else if let time = line.time {
-                                                player.seek(to: max(0, time - (currentOffsetMs / 1000.0)))
-                                            }
-                                        }
-                                    }
-
-                                    Spacer().frame(height: bottomPad)
-                                }
-                                .padding(.horizontal, 26)
-                            }
-                            .mask(
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: .clear, location: 0.0),
-                                        .init(color: .black, location: 0.05),
-                                        .init(color: .black, location: 0.90),
-                                        .init(color: .clear, location: 1.0)
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-                            .onAppear {
-                                if let idx = activeIndex, result.lines.indices.contains(idx) {
-                                    proxy.scrollTo(result.lines[idx].id, anchor: UnitPoint(x: 0.5, y: 0.34))
-                                }
-                            }
-                            .onChange(of: activeIndex) { _, newIdx in
-                                guard preferences.lyricsAutoScroll,
-                                      let newIdx,
-                                      result.lines.indices.contains(newIdx) else { return }
-                                let targetID = result.lines[newIdx].id
-                                withAnimation(.spring(response: 0.44, dampingFraction: 0.88)) {
-                                    proxy.scrollTo(targetID, anchor: UnitPoint(x: 0.5, y: 0.34))
-                                }
-                            }
-                        }
-                    }
-                    .onHover { hovering in
-                        isPanelHovered = hovering
-                    }
+                    SyncedLyricsListView(
+                        result: result,
+                        player: player,
+                        preferences: preferences,
+                        effectiveOffsetSeconds: effectiveOffsetSeconds,
+                        currentOffsetMs: currentOffsetMs,
+                        hoveredLineID: $hoveredLineID,
+                        isSelectingQuote: isSelectingQuote,
+                        selectedLineIDs: selectedLineIDs,
+                        isPanelHovered: $isPanelHovered,
+                        translatedLines: translatedLines,
+                        onToggleQuoteLine: { toggleQuoteLineSelection($0) }
+                    )
                 } else {
                     ContentUnavailableView {
                         Label("Lyrics Unavailable", systemImage: "text.quote")
@@ -362,6 +207,17 @@ struct LyricsSidePanel: View {
                     }
                     .buttonStyle(.plain)
                     .help("Advance lyrics by 250ms")
+
+                    Button {
+                        autoSyncLyrics(result: result, track: track)
+                        revealToolbarTemporarily()
+                    } label: {
+                        Image(systemName: "wand.and.stars")
+                            .font(.system(size: 10, weight: .bold))
+                            .frame(width: 20, height: 20)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Auto-check lyrics timing against track duration")
                 }
                 .foregroundStyle(.white.opacity(0.82))
                 .padding(.horizontal, 8)
@@ -492,13 +348,34 @@ struct LyricsSidePanel: View {
         loadedTrackID = track.id
         translatedLines = [:]
         isLoading = true
+        let dur = player.duration > 0 ? player.duration : track.duration
         result = await LyricsService.shared.fetchLyrics(
             title: track.title,
             artist: track.artist,
-            duration: player.duration > 0 ? player.duration : track.duration
+            duration: dur
         )
         isLoading = false
+        if let res = result {
+            let audioSrc = AppPreferences.AudioSourceKind.detect(from: track).rawValue
+            let firstStr = res.firstLineTime.map { String(format: "%.2fs", $0) } ?? "n/a"
+            let mismatchStr = res.durationMismatch(for: dur).map { String(format: "%+.2fs", $0) } ?? "n/a"
+            print("[LyricsSync] Track='\(track.title)' audioSource=\(audioSrc) lyricsSource='\(res.source)' lines=\(res.lines.count) firstLine=\(firstStr) durMismatch=\(mismatchStr) effectiveOffsetMs=\(Int(preferences.effectiveLyricsOffsetMs(for: track).rounded()))")
+        }
         await refreshTranslations()
+    }
+
+    private func autoSyncLyrics(result: LyricsResult, track: Track) {
+        let dur = player.duration > 0 ? player.duration : track.duration
+        guard result.isSynced, dur > 0, let mismatch = result.durationMismatch(for: dur) else { return }
+        // If lyrics end after the audio (e.g., music video intro offset), advance lyrics by the excess (clamped).
+        if abs(mismatch) > 0.4 {
+            let suggestedMs = max(-5000, min(5000, mismatch * 1000.0))
+            preferences.setLyricsOffsetMs(suggestedMs, for: track)
+            print("[LyricsSync] Auto-sync applied \(Int(suggestedMs.rounded()))ms for '\(track.title)' (durMismatch=\(String(format: "%+.2fs", mismatch)))")
+        } else {
+            preferences.setLyricsOffsetMs(0, for: track)
+            print("[LyricsSync] Auto-sync: '\(track.title)' is already within ±0.4s")
+        }
     }
 
     private func refreshTranslations() async {
@@ -516,19 +393,253 @@ struct LyricsSidePanel: View {
     }
 }
 
-/// Renders only the currently active lyric line at 60fps via TimelineView without triggering whole-app redraws.
+/// Isolated live-clock lyrics list so only the lyrics view updates on playback ticks.
+private struct SyncedLyricsListView: View {
+    let result: LyricsResult
+    @Bindable var player: AudioPlayerEngine
+    var preferences: AppPreferences
+    let effectiveOffsetSeconds: TimeInterval
+    let currentOffsetMs: Double
+    @Binding var hoveredLineID: Int?
+    let isSelectingQuote: Bool
+    let selectedLineIDs: Set<Int>
+    @Binding var isPanelHovered: Bool
+    let translatedLines: [Int: String]
+    let onToggleQuoteLine: (Int) -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private func activeIndex(at t: TimeInterval) -> Int? {
+        guard result.isSynced else { return nil }
+        var currentIdx: Int?
+        for (idx, line) in result.lines.enumerated() {
+            if let lineTime = line.time, lineTime <= t {
+                currentIdx = idx
+            } else {
+                break
+            }
+        }
+        return currentIdx
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !player.isPlaying)) { _ in
+            let liveTime = player.livePlaybackTime + effectiveOffsetSeconds
+            let currentActiveIdx = activeIndex(at: liveTime)
+
+            GeometryReader { geo in
+                let bottomPad = max(180, geo.size.height * 0.55)
+                ScrollViewReader { proxy in
+                    ScrollView(showsIndicators: false) {
+                        LazyVStack(alignment: .leading, spacing: 24) {
+                            Spacer().frame(height: 18)
+
+                            if result.isSynced,
+                               let firstTime = result.firstLineTime,
+                               firstTime > 4.0,
+                               liveTime < firstTime {
+                                InstrumentalDotsView()
+                            }
+
+                            ForEach(Array(result.lines.enumerated()), id: \.element.id) { idx, line in
+                                let isActive = idx == currentActiveIdx
+                                let isNextLine = currentActiveIdx.map { idx == $0 + 1 } ?? false
+                                let isHovered = hoveredLineID == line.id
+                                let distance = currentActiveIdx.map { abs(idx - $0) } ?? 0
+                                let opacity: Double = {
+                                    if !result.isSynced { return 0.92 }
+                                    if isActive { return 1.0 }
+                                    if isHovered { return 0.94 }
+                                    if isNextLine { return 0.72 }
+                                    switch distance {
+                                    case 1: return 0.50
+                                    case 2: return 0.34
+                                    default: return 0.22
+                                    }
+                                }()
+                                let blurRadius: CGFloat = {
+                                    guard result.isSynced, !isActive, !isNextLine, !isHovered, !isPanelHovered else { return 0 }
+                                    switch distance {
+                                    case 1: return 0.5
+                                    case 2: return 1.1
+                                    default: return 2.0
+                                    }
+                                }()
+
+                                let isSelectedForQuote = selectedLineIDs.contains(line.id)
+
+                                VStack(alignment: .leading, spacing: 14) {
+                                    HStack(alignment: .center, spacing: 10) {
+                                        if isSelectingQuote {
+                                            Image(systemName: isSelectedForQuote ? "checkmark.circle.fill" : "circle")
+                                                .font(.system(size: 16, weight: .semibold))
+                                                .foregroundStyle(isSelectedForQuote ? Color.appleMusicRed : .white.opacity(0.45))
+                                        }
+
+                                        VStack(alignment: .leading, spacing: 5) {
+                                            Group {
+                                                if isActive && !isSelectingQuote && preferences.lyricsWordByWord && !line.words.isEmpty {
+                                                    KaraokeActiveLineView(
+                                                        line: line,
+                                                        liveTime: liveTime,
+                                                        fontSize: preferences.lyricsFontSize.activeFontSize
+                                                    )
+                                                } else {
+                                                    Text(line.text)
+                                                        .font(.system(
+                                                            size: isActive ? preferences.lyricsFontSize.activeFontSize : preferences.lyricsFontSize.inactiveFontSize,
+                                                            weight: isActive ? .bold : .semibold,
+                                                            design: .rounded
+                                                        ))
+                                                        .foregroundStyle(.white.opacity(isSelectingQuote ? (isSelectedForQuote ? 1.0 : 0.55) : opacity))
+                                                }
+                                            }
+                                            .shadow(color: isActive ? .white.opacity(0.30) : .clear, radius: isActive ? 10 : 0)
+                                            .blur(radius: isSelectingQuote ? 0 : blurRadius)
+                                            .scaleEffect((isActive && !isSelectingQuote && !reduceMotion) ? 1.03 : 1.0, anchor: .leading)
+
+                                            if preferences.lyricsRomanizeEnabled,
+                                               let romanized = LyricsService.romanize(line.text) {
+                                                Text(romanized)
+                                                    .font(.system(
+                                                        size: max(13, (isActive ? preferences.lyricsFontSize.activeFontSize : preferences.lyricsFontSize.inactiveFontSize) * 0.56),
+                                                        weight: .medium,
+                                                        design: .rounded
+                                                    ))
+                                                    .foregroundStyle(.white.opacity(isActive ? 0.80 : max(0.28, opacity * 0.72)))
+                                                    .blur(radius: isSelectingQuote ? 0 : blurRadius * 0.7)
+                                            }
+
+                                            if let translated = translatedLines[line.id] {
+                                                Text(translated)
+                                                    .font(.system(
+                                                        size: max(13, (isActive ? preferences.lyricsFontSize.activeFontSize : preferences.lyricsFontSize.inactiveFontSize) * 0.58),
+                                                        weight: .medium,
+                                                        design: .rounded
+                                                    ))
+                                                    .foregroundStyle(Color.appleMusicRed.opacity(isActive ? 0.95 : max(0.40, opacity * 0.85)))
+                                                    .blur(radius: isSelectingQuote ? 0 : blurRadius * 0.7)
+                                            }
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                                        if !isSelectingQuote && isHovered {
+                                            Button {
+                                                if let track = player.currentTrack {
+                                                    LyricQuoteWindowController.shared.show(track: track, lines: [line.text])
+                                                }
+                                            } label: {
+                                                Image(systemName: "quote.opening")
+                                                    .font(.system(size: 12, weight: .semibold))
+                                                    .foregroundStyle(.white.opacity(0.85))
+                                                    .padding(7)
+                                                    .background(.white.opacity(0.14), in: Circle())
+                                            }
+                                            .buttonStyle(.plain)
+                                            .help("Share this lyric line as a card")
+                                            .transition(.opacity)
+                                        }
+                                    }
+
+                                    // 3-dot instrumental gap indicator when pause between lines > 4.5s
+                                    if isActive,
+                                       idx + 1 < result.lines.count,
+                                       let curT = line.time,
+                                       let nextT = result.lines[idx + 1].time,
+                                       (nextT - curT) > 4.5,
+                                       liveTime > curT + 2.0 {
+                                        InstrumentalDotsView()
+                                    }
+                                }
+                                .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.84), value: currentActiveIdx)
+                                .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isHovered)
+                                .id(line.id)
+                                .contentShape(Rectangle())
+                                .onHover { hovering in
+                                    hoveredLineID = hovering ? line.id : (hoveredLineID == line.id ? nil : hoveredLineID)
+                                }
+                                .onTapGesture {
+                                    if isSelectingQuote {
+                                        onToggleQuoteLine(line.id)
+                                    } else if let time = line.time {
+                                        player.seek(to: max(0, time - (currentOffsetMs / 1000.0)))
+                                    }
+                                }
+                            }
+
+                            Spacer().frame(height: bottomPad)
+                        }
+                        .padding(.horizontal, 26)
+                    }
+                    .mask(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: 0.0),
+                                .init(color: .black, location: 0.05),
+                                .init(color: .black, location: 0.90),
+                                .init(color: .clear, location: 1.0)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .onAppear {
+                        if let idx = currentActiveIdx, result.lines.indices.contains(idx) {
+                            proxy.scrollTo(result.lines[idx].id, anchor: UnitPoint(x: 0.5, y: 0.34))
+                        }
+                    }
+                    .onChange(of: currentActiveIdx) { _, newIdx in
+                        guard preferences.lyricsAutoScroll,
+                              let newIdx,
+                              result.lines.indices.contains(newIdx) else { return }
+                        let targetID = result.lines[newIdx].id
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.44, dampingFraction: 0.88)) {
+                            proxy.scrollTo(targetID, anchor: UnitPoint(x: 0.5, y: 0.34))
+                        }
+                    }
+                }
+            }
+            .onHover { hovering in
+                isPanelHovered = hovering
+            }
+        }
+    }
+}
+
+private struct InstrumentalDotsView: View {
+    @State private var pulse = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 7) {
+            ForEach(0..<3, id: \.self) { i in
+                Circle()
+                    .fill(.white.opacity(pulse ? 0.85 : 0.35))
+                    .frame(width: 8, height: 8)
+                    .scaleEffect(pulse ? 1.15 : 0.9)
+                    .animation(
+                        reduceMotion ? nil : .easeInOut(duration: 0.7).repeatForever(autoreverses: true).delay(Double(i) * 0.18),
+                        value: pulse
+                    )
+            }
+        }
+        .padding(.vertical, 4)
+        .onAppear {
+            guard !reduceMotion else { return }
+            pulse = true
+        }
+    }
+}
+
+/// Renders only the currently active lyric line using the exact same live clock as `SyncedLyricsListView`.
 private struct KaraokeActiveLineView: View {
     let line: LyricLine
-    @Bindable var player: AudioPlayerEngine
-    let offsetMs: Double
+    let liveTime: TimeInterval
     let fontSize: CGFloat
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !player.isPlaying)) { _ in
-            let t = player.livePlaybackTime + 0.18 + (offsetMs / 1000.0)
-            Text(attributedWords(at: t))
-                .font(.system(size: fontSize, weight: .bold, design: .rounded))
-        }
+        Text(attributedWords(at: liveTime))
+            .font(.system(size: fontSize, weight: .bold, design: .rounded))
     }
 
     private func attributedWords(at t: TimeInterval) -> AttributedString {

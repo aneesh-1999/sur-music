@@ -25,6 +25,23 @@ struct LyricsResult: Sendable {
     let lines: [LyricLine]
     let isSynced: Bool
     let source: String
+
+    var firstLineTime: TimeInterval? {
+        lines.compactMap(\.time).first
+    }
+
+    var lastLineTime: TimeInterval? {
+        lines.compactMap(\.time).max()
+    }
+
+    var hasWordTiming: Bool {
+        lines.contains { !$0.words.isEmpty }
+    }
+
+    func durationMismatch(for trackDuration: TimeInterval) -> TimeInterval? {
+        guard trackDuration > 0, let last = lastLineTime else { return nil }
+        return last - trackDuration
+    }
 }
 
 /// Fetches time-synced LRC and plain lyrics from LRCLIB with parallel lookup and inflight deduplication.
@@ -60,9 +77,26 @@ actor LyricsService {
 
             let (lastWave, exact, searched) = await (lastWaveTask, exactTask, searchTask)
 
-            if let lastWave, lastWave.isSynced { return lastWave }
-            if let exact, exact.isSynced { return exact }
-            if let searched, searched.isSynced { return searched }
+            // Compare LastWave vs LRCLIB synced candidates for drift / duration fit
+            let syncedCandidates = [lastWave, exact, searched].compactMap { $0 }.filter(\.isSynced)
+            if let lw = lastWave, lw.isSynced, let lrc = [exact, searched].compactMap({ $0 }).first(where: \.isSynced) {
+                let lwFirst = lw.firstLineTime ?? -1
+                let lrcFirst = lrc.firstLineTime ?? -1
+                let lwLast = lw.lastLineTime ?? -1
+                let lrcLast = lrc.lastLineTime ?? -1
+                print(String(format: "[LyricsTiming] Compare '%@' (dur=%.1fs): LastWave[lines=%d, first=%.2fs, last=%.2fs] vs %@[lines=%d, first=%.2fs, last=%.2fs] (deltaFirst=%.2fs, deltaLast=%.2fs)",
+                             cleanTitle, duration, lw.lines.count, lwFirst, lwLast, lrc.source, lrc.lines.count, lrcFirst, lrcLast, lwFirst - lrcFirst, lwLast - lrcLast))
+            }
+
+            if !syncedCandidates.isEmpty {
+                let best = syncedCandidates.max { a, b in
+                    scoreSyncedResult(a, trackDuration: duration) < scoreSyncedResult(b, trackDuration: duration)
+                }
+                if let best {
+                    return best
+                }
+            }
+
             if let lastWave { return lastWave }
             if let exact { return exact }
             if let searched { return searched }
@@ -76,9 +110,30 @@ actor LyricsService {
         inflight.removeValue(forKey: cacheKey)
 
         if let result {
+            let first = result.firstLineTime.map { String(format: "%.2fs", $0) } ?? "n/a"
+            let mismatch = result.durationMismatch(for: duration).map { String(format: "%+.2fs", $0) } ?? "n/a"
+            print("[LyricsTiming] Selected source='\(result.source)' synced=\(result.isSynced) lines=\(result.lines.count) firstLine=\(first) durMismatch=\(mismatch) for '\(cleanTitle)'")
             cache[cacheKey] = result
         }
         return result
+    }
+
+    private func scoreSyncedResult(_ candidate: LyricsResult, trackDuration: TimeInterval) -> Double {
+        var score = 0.0
+        if candidate.hasWordTiming { score += 15 }
+        if candidate.source.contains("Exact") { score += 12 }
+        if candidate.source.contains("LastWave") { score += 10 }
+        score += min(10.0, Double(candidate.lines.count) * 0.25)
+
+        if trackDuration > 0, let last = candidate.lastLineTime {
+            let diff = abs(last - trackDuration)
+            if last > trackDuration + 15 || (trackDuration > 40 && last < trackDuration * 0.45) {
+                score -= 60 // Heavy penalty for major duration mismatch (wrong edit/intro)
+            } else {
+                score -= min(25.0, diff * 0.8)
+            }
+        }
+        return score
     }
 
     private func fetchLastWaveLyrics(title: String, artist: String, duration: TimeInterval) async -> LyricsResult? {
