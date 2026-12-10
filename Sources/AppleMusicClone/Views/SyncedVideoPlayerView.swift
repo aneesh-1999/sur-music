@@ -56,9 +56,44 @@ final class SyncedVideoController {
         case .youtubeIFrame:
             return Self.prettyYouTubeQuality(iframeQualityLabel)
         case .avPlayer:
-            return selectedStream?.qualityLabel ?? "Auto"
+            return selectedStream?.qualityLabel ?? "360p"
         case .none:
-            return "Auto"
+            return AppPreferences.shared.videoPlaybackMode == .smooth ? "Smooth" : "HD"
+        }
+    }
+
+    /// True ONLY when the actual playing video resolution is >= 720p.
+    var isActualHD: Bool {
+        switch backend {
+        case .avPlayer:
+            if let h = selectedStream?.height, h >= 720 { return true }
+            if let presH = videoPlayer?.currentItem?.presentationSize.height, presH >= 720 { return true }
+            return false
+        case .youtubeIFrame:
+            let q = iframeQualityLabel.lowercased()
+            return q == "hd720" || q == "hd1080" || q == "hd1440" || q == "hd2160" || q == "highres"
+        case .none:
+            return false
+        }
+    }
+
+    func switchVideoMode(_ mode: AppPreferences.VideoPlaybackMode, at currentTime: TimeInterval, isPlaying: Bool, rate: Float) {
+        AppPreferences.shared.videoPlaybackMode = mode
+        guard let resolvedVideoId else { return }
+        desiredTime = currentTime
+        desiredIsPlaying = isPlaying
+        desiredRate = rate
+        errorMessage = nil
+        isLoading = true
+
+        if mode == .hdYouTube {
+            startYouTubeIFrame(videoId: resolvedVideoId, at: currentTime, isPlaying: isPlaying, rate: rate)
+        } else if let bundle, let hls = preferredHLSStream(in: bundle) {
+            startAVStream(hls, at: currentTime, isPlaying: isPlaying, rate: rate)
+        } else if let fallback360 = fallbackProgressiveStream() {
+            startAVStream(fallback360, at: currentTime, isPlaying: isPlaying, rate: rate)
+        } else {
+            isLoading = false
         }
     }
 
@@ -131,15 +166,26 @@ final class SyncedVideoController {
         self.introOffsetSeconds = target.introOffsetSeconds
         self.bundle = target.bundle
 
-        // Tier 1: Native H.264 HLS in AVPlayer when a >= 720p H.264 HLS stream is available
+        if AppPreferences.shared.videoPlaybackMode == .hdYouTube {
+            startYouTubeIFrame(videoId: target.resolvedVideoId, at: currentTime, isPlaying: isPlaying, rate: rate)
+            return
+        }
+
+        // Smooth (default): Native AVPlayer with HLS when offered, otherwise fast 360p MP4
         if let bundle = target.bundle,
            let hlsOption = preferredHLSStream(in: bundle) {
-            print("[SurMusic Video] Tier 1 (Native H.264 HLS): videoId=\(target.resolvedVideoId) client=\(hlsOption.clientName) quality=\(hlsOption.qualityLabel)")
+            print("[SurMusic Video] Smooth (Native H.264 HLS): videoId=\(target.resolvedVideoId) quality=\(hlsOption.qualityLabel)")
             startAVStream(hlsOption, at: currentTime, isPlaying: isPlaying, rate: rate)
             return
         }
 
-        // Tier 2: Official YouTube IFrame Player API in non-persistent WKWebView
+        if let fallback360 = fallbackProgressiveStream() {
+            print("[SurMusic Video] Smooth (Native 360p MP4): videoId=\(target.resolvedVideoId)")
+            startAVStream(fallback360, at: currentTime, isPlaying: isPlaying, rate: rate)
+            return
+        }
+
+        // Fallback to YouTube IFrame only if no native AV stream exists
         startYouTubeIFrame(videoId: target.resolvedVideoId, at: currentTime, isPlaying: isPlaying, rate: rate)
     }
 
@@ -241,16 +287,16 @@ final class SyncedVideoController {
             // Sync playback rate
             jsCommands.append("if (window.player && player.getPlaybackRate && Math.abs(player.getPlaybackRate() - \(rate)) > 0.05) { player.setPlaybackRate(\(rate)); }")
 
-            // Sync seek & drift > 1.0s (skip seeking while an ad or initial buffer is running)
+            // Sync seek & drift > 1.5s (skip seeking while an ad or initial buffer is running)
             if !iframeAdPlaying {
                 let drift = abs(iframeCurrentTime - targetTime)
-                let minCooldown: TimeInterval = drift > 2.5 ? 0.45 : 1.5
+                let minCooldown: TimeInterval = drift > 3.0 ? 0.6 : 1.8
                 if forceSeek {
                     lastAutoSeekDate = Date()
                     jsCommands.append("if (window.player && player.seekTo) { player.seekTo(\(String(format: "%.2f", targetTime)), true); }")
                 } else if iframePlayerState != 3,
                           Date().timeIntervalSince(lastAutoSeekDate) > minCooldown,
-                          drift > 1.0 {
+                          drift > 1.5 {
                     lastAutoSeekDate = Date()
                     jsCommands.append("if (window.player && player.seekTo) { player.seekTo(\(String(format: "%.2f", targetTime)), true); }")
                 }
@@ -329,11 +375,13 @@ final class SyncedVideoController {
         iframeIsReady = false
 
         if let fallback360 = fallbackProgressiveStream() {
+            AppPreferences.shared.videoPlaybackMode = .smooth
             startAVStream(fallback360, at: desiredTime, isPlaying: desiredIsPlaying, rate: desiredRate)
+            errorMessage = "YouTube HD embed unavailable — switched to Smooth."
         } else {
             backend = .none
             isLoading = false
-            errorMessage = "YouTube embed unavailable (error \(code)) and no 360p fallback stream was found."
+            errorMessage = "YouTube embed unavailable (error \(code)) and no Smooth fallback stream was found."
         }
     }
 
@@ -496,6 +544,37 @@ final class SyncedVideoController {
 
 // MARK: - Official YouTube IFrame Player WKWebView (Non-Persistent, No Overlays, Muted & Synced)
 
+@MainActor
+private final class YouTubeIFramePool {
+    static let shared = YouTubeIFramePool()
+    private var cachedWebView: NonInteractiveIFrameWebView?
+    private weak var currentHandler: WKScriptMessageHandler?
+    var hasLoadedInitialHTML = false
+
+    func acquireWebView(handler: WKScriptMessageHandler) -> NonInteractiveIFrameWebView {
+        if let existing = cachedWebView {
+            existing.configuration.userContentController.removeScriptMessageHandler(forName: "ytBridge")
+            existing.configuration.userContentController.add(handler, name: "ytBridge")
+            currentHandler = handler
+            return existing
+        }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.mediaTypesRequiringUserActionForPlayback = []
+        config.userContentController.add(handler, name: "ytBridge")
+        let webView = NonInteractiveIFrameWebView(frame: .zero, configuration: config)
+        webView.setValue(false, forKey: "drawsBackground")
+        cachedWebView = webView
+        currentHandler = handler
+        return webView
+    }
+
+    func releaseHandler() {
+        cachedWebView?.configuration.userContentController.removeScriptMessageHandler(forName: "ytBridge")
+        currentHandler = nil
+    }
+}
+
 final class NonInteractiveIFrameWebView: WKWebView {
     var ignoresMouse: Bool = true
 
@@ -527,14 +606,7 @@ struct YouTubeIFramePlayerView: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> NonInteractiveIFrameWebView {
-        let config = WKWebViewConfiguration()
-        // Never send user's YouTube/Google account cookies for video playback
-        config.websiteDataStore = .nonPersistent()
-        config.mediaTypesRequiringUserActionForPlayback = []
-        config.userContentController.add(context.coordinator, name: "ytBridge")
-
-        let webView = NonInteractiveIFrameWebView(frame: .zero, configuration: config)
-        webView.setValue(false, forKey: "drawsBackground")
+        let webView = YouTubeIFramePool.shared.acquireWebView(handler: context.coordinator)
         context.coordinator.webView = webView
         controller.activeWebView = webView
         controller.updateWebViewMousePolicy()
@@ -553,8 +625,8 @@ struct YouTubeIFramePlayerView: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ nsView: NonInteractiveIFrameWebView, coordinator: Coordinator) {
-        nsView.configuration.userContentController.removeScriptMessageHandler(forName: "ytBridge")
-        nsView.stopLoading()
+        nsView.evaluateJavaScript("if (window.player && player.pauseVideo) { player.pauseVideo(); }", completionHandler: nil)
+        YouTubeIFramePool.shared.releaseHandler()
     }
 
     @MainActor
@@ -578,6 +650,21 @@ struct YouTubeIFramePlayerView: NSViewRepresentable {
             guard let webView else { return }
 
             let startSeconds = Int(max(0, controller.desiredTime).rounded())
+            if YouTubeIFramePool.shared.hasLoadedInitialHTML {
+                let js = "if (window.player && typeof player.loadVideoById === 'function') { player.loadVideoById({videoId: '\(videoId)', startSeconds: \(startSeconds)}); player.mute(); player.setVolume(0); true; } else { false; }"
+                webView.evaluateJavaScript(js) { [weak self] result, _ in
+                    if let ok = result as? Bool, ok {
+                        return
+                    }
+                    self?.loadFreshHTML(videoId: videoId, startSeconds: startSeconds, into: webView)
+                }
+                return
+            }
+            loadFreshHTML(videoId: videoId, startSeconds: startSeconds, into: webView)
+        }
+
+        private func loadFreshHTML(videoId: String, startSeconds: Int, into webView: NonInteractiveIFrameWebView) {
+            YouTubeIFramePool.shared.hasLoadedInitialHTML = true
             let origin = YouTubeIFramePlayerView.embedOrigin
             let encodedOrigin = "https%3A%2F%2Faneesh-1999.github.io"
             let expectedDur = max(0, controller.iframeDuration)

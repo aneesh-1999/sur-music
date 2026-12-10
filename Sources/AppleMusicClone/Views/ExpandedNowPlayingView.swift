@@ -697,6 +697,48 @@ struct ExpandedNowPlayingView: View {
                             .padding(.vertical, 5)
                             .liquidGlass(in: Capsule())
                     }
+
+                    // Smooth / HD (YouTube player) mode selector + actual >=720p HD badge
+                    Menu {
+                        ForEach(AppPreferences.VideoPlaybackMode.allCases, id: \.self) { mode in
+                            Button {
+                                videoController.switchVideoMode(
+                                    mode,
+                                    at: player.currentTime,
+                                    isPlaying: player.isPlaying,
+                                    rate: player.playbackRate
+                                )
+                            } label: {
+                                VStack(alignment: .leading) {
+                                    Label(
+                                        mode.rawValue,
+                                        systemImage: preferences.videoPlaybackMode == mode ? "checkmark" : "play.rectangle"
+                                    )
+                                    if let sub = mode.subtitle {
+                                        Text(sub)
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(preferences.videoPlaybackMode == .hdYouTube ? "YouTube Player" : "Smooth")
+                                .font(.system(size: 11, weight: .semibold))
+                            if videoController.isActualHD {
+                                Text("HD")
+                                    .font(.system(size: 9, weight: .heavy))
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1.5)
+                                    .background(Color.appleMusicRed, in: Capsule())
+                            }
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .liquidGlass(in: Capsule(), interactive: true)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .help("Switch between Smooth (native) and HD (YouTube player)")
                 }
                 .frame(width: width)
             }

@@ -112,6 +112,7 @@ final class AppPreferences {
         static let lyricsAutoScroll = "surmusic.lyricsAutoScroll"
         static let lyricsFontSize = "surmusic.lyricsFontSize"
         static let preferredVideoQuality = "surmusic.preferredVideoQuality"
+        static let videoPlaybackMode = "surmusic.videoPlaybackMode"
         static let animatedCanvasEnabled = "surmusic.animatedCanvasEnabled"
         static let crossfadeSeconds = "surmusic.crossfadeSeconds"
         static let lyricsOffsetsMs = "surmusic.lyricsOffsetsMs"
@@ -259,6 +260,24 @@ final class AppPreferences {
     var surfaceStyle: AppSurfaceStyle {
         didSet {
             UserDefaults.standard.set(surfaceStyle.rawValue, forKey: Keys.surfaceStyle)
+        }
+    }
+
+    enum VideoPlaybackMode: String, CaseIterable, Sendable {
+        case smooth = "Smooth"
+        case hdYouTube = "HD (YouTube player)"
+
+        var subtitle: String? {
+            switch self {
+            case .smooth: return "Fast native playback"
+            case .hdYouTube: return "Higher quality, may load slower"
+            }
+        }
+    }
+
+    var videoPlaybackMode: VideoPlaybackMode {
+        didSet {
+            UserDefaults.standard.set(videoPlaybackMode.rawValue, forKey: Keys.videoPlaybackMode)
         }
     }
 
@@ -425,6 +444,13 @@ final class AppPreferences {
 
         self.hasCompletedOnboarding = UserDefaults.standard.bool(forKey: Keys.hasCompletedOnboarding)
         self.userDisplayName = UserDefaults.standard.string(forKey: Keys.userDisplayName) ?? ""
+
+        if let savedVideoMode = UserDefaults.standard.string(forKey: Keys.videoPlaybackMode),
+           let parsedVideoMode = VideoPlaybackMode(rawValue: savedVideoMode) {
+            self.videoPlaybackMode = parsedVideoMode
+        } else {
+            self.videoPlaybackMode = .smooth
+        }
 
         if let rawTheme = UserDefaults.standard.string(forKey: Keys.accentTheme),
            let theme = AccentTheme(rawValue: rawTheme) {
