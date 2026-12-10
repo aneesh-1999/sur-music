@@ -29,8 +29,7 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 HStack(spacing: 14) {
-                    Text("Settings")
-                        .font(SurTokens.TypeScale.pageTitle)
+                    SurPageHeader(kicker: "Account & Preferences", title: "Settings")
                     Spacer()
                     TextField("Search settings...", text: $searchQuery)
                         .textFieldStyle(.roundedBorder)

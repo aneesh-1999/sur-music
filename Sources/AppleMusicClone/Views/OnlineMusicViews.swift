@@ -1368,9 +1368,8 @@ struct OnlineRadioView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                Text("Radio")
-                    .font(.system(size: 32, weight: .bold))
+            VStack(alignment: .leading, spacing: 24) {
+                SurPageHeader(kicker: "Live Stations", title: "Radio", subtitle: "Curated mixes & live streams")
 
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: 270, maximum: 360), spacing: 18)],
@@ -1480,8 +1479,7 @@ struct OnlineSearchView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Search")
-                    .font(.system(size: 32, weight: .bold))
+                SurPageHeader(kicker: "Discover", title: "Search")
 
                 LiquidSearchBar(
                     text: $query,
@@ -1549,22 +1547,11 @@ struct OnlineSearchView: View {
                     if !artists.isEmpty || !results.isEmpty {
                         HStack(spacing: 8) {
                             ForEach(SearchScope.allCases, id: \.self) { tab in
-                                Button {
-                                    withAnimation(.easeOut(duration: 0.16)) {
+                                SurPillChip(title: tab.rawValue, isSelected: scope == tab) {
+                                    withAnimation(SurTokens.Motion.press) {
                                         scope = tab
                                     }
-                                } label: {
-                                    Text(tab.rawValue)
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(scope == tab ? .white : .secondary)
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 6)
-                                        .background(
-                                            Capsule()
-                                                .fill(scope == tab ? Color.appleMusicRed : Color.primary.opacity(0.08))
-                                        )
                                 }
-                                .buttonStyle(.plain)
                             }
                         }
                     }
@@ -1576,11 +1563,12 @@ struct OnlineSearchView: View {
                         .padding(24)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 } else if let errorMessage, results.isEmpty && artists.isEmpty {
-                    ContentUnavailableView(
-                        "Search Failed",
-                        systemImage: "exclamationmark.triangle",
-                        description: Text(errorMessage)
+                    SurEmptyState(
+                        icon: "exclamationmark.triangle",
+                        title: "Search Failed",
+                        message: errorMessage
                     )
+                    .padding(24)
                 } else if results.isEmpty && artists.isEmpty {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 22) {

@@ -134,13 +134,11 @@ struct ListeningStatsView: View {
             VStack(alignment: .leading, spacing: 26) {
                 // Header + Scope Filter
                 HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Listening Statistics")
-                            .font(.system(size: 32, weight: .bold, design: .rounded))
-                        Text("Your personal music profile across Sur Music")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
+                    SurPageHeader(
+                        kicker: "Wrapped Recap",
+                        title: "Listening Statistics",
+                        subtitle: "Your personal music profile across Sur Music"
+                    )
                     Spacer()
 
                     HStack(spacing: SurTokens.Spacing.xs) {

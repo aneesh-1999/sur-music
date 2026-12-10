@@ -224,7 +224,30 @@ struct SurAmbientPaletteBackground: View {
     }
 }
 
-// MARK: - Section Header
+// MARK: - Page & Section Headers
+
+struct SurPageHeader: View {
+    let kicker: String
+    let title: String
+    var subtitle: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(kicker.uppercased())
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(Color.appleMusicRed)
+                .tracking(1.0)
+            Text(title)
+                .font(SurTokens.TypeScale.pageTitle)
+                .foregroundStyle(.primary)
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(SurTokens.TypeScale.rowSubtitle)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
 
 struct SurSectionHeader: View {
     let title: String

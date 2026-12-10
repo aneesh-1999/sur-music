@@ -102,8 +102,7 @@ struct RecentlyAddedView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         HStack(spacing: 14) {
-                            Text("Recently Added")
-                                .font(.largeTitle.bold())
+                            SurPageHeader(kicker: "Library", title: "Recently Added")
                             Spacer()
                             LiquidSearchBar(
                                 text: $searchText,
@@ -175,8 +174,7 @@ struct AlbumsGridView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         HStack(spacing: 14) {
-                            Text("Albums")
-                                .font(.largeTitle.bold())
+                            SurPageHeader(kicker: "Library", title: "Albums")
                             Spacer()
                             LiquidSearchBar(
                                 text: $searchText,
@@ -783,8 +781,7 @@ struct SongsTableView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 12) {
-                            Text(title)
-                                .font(.largeTitle.bold())
+                            SurPageHeader(kicker: "Library", title: title)
                             Spacer()
 
                             LiquidSearchBar(
