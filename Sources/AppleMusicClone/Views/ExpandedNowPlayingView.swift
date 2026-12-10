@@ -24,6 +24,7 @@ struct ExpandedNowPlayingView: View {
     @State private var canvasAsset: CanvasService.CanvasAsset?
     @State private var customVideoURLInput = ""
     @State private var showCustomVideoPopover = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geo in
@@ -69,6 +70,7 @@ struct ExpandedNowPlayingView: View {
                     .clipped()
                     .allowsHitTesting(false)
                     .onAppear {
+                        guard !reduceMotion else { return }
                         withAnimation(.easeInOut(duration: 14).repeatForever(autoreverses: true)) {
                             animateBackdrop = true
                         }
@@ -669,9 +671,10 @@ struct ExpandedNowPlayingView: View {
     }
 
     private var upNextPanel: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let historyItems = Array(library.recentlyPlayed.filter { $0.id != player.currentTrack?.id }.prefix(8))
+        return VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Playing Next")
+                Text("Up Next")
                     .font(.headline)
                     .foregroundStyle(.white)
                 Spacer()
@@ -679,7 +682,7 @@ struct ExpandedNowPlayingView: View {
                     Button("Clear") {
                         player.clearQueue()
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SurPressScaleButtonStyle())
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Color.appleMusicRed)
                 }
@@ -689,7 +692,7 @@ struct ExpandedNowPlayingView: View {
 
             Divider().overlay(.white.opacity(0.12))
 
-            if player.upNext.isEmpty {
+            if player.upNext.isEmpty && historyItems.isEmpty {
                 ContentUnavailableView(
                     "Up Next is Empty",
                     systemImage: "music.note.list",
@@ -698,36 +701,82 @@ struct ExpandedNowPlayingView: View {
                 .foregroundStyle(.white.opacity(0.75))
             } else {
                 ScrollView(showsIndicators: false) {
-                    LazyVStack(spacing: 4) {
-                        ForEach(player.upNext) { nextTrack in
-                            Button {
-                                player.jumpToQueuedTrack(nextTrack)
-                            } label: {
-                                HStack(spacing: 12) {
-                                    ArtworkView(data: nextTrack.artworkData, artworkURL: nextTrack.artworkURL, cornerRadius: 7)
-                                        .frame(width: 42, height: 42)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(nextTrack.title)
-                                            .font(.system(size: 13, weight: .semibold))
-                                            .foregroundStyle(.white)
-                                            .lineLimit(1)
-                                        Text(nextTrack.artist)
-                                            .font(.system(size: 11))
-                                            .foregroundStyle(.white.opacity(0.65))
-                                            .lineLimit(1)
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        if !historyItems.isEmpty {
+                            Text("HISTORY")
+                                .font(SurTokens.TypeScale.badge)
+                                .tracking(0.8)
+                                .foregroundStyle(.white.opacity(0.55))
+                                .padding(.horizontal, 4)
+
+                            ForEach(historyItems) { pastTrack in
+                                Button {
+                                    player.play(track: pastTrack, in: historyItems)
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        ArtworkView(data: pastTrack.artworkData, artworkURL: pastTrack.artworkURL, cornerRadius: 7)
+                                            .frame(width: 38, height: 38)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(pastTrack.title)
+                                                .font(SurTokens.TypeScale.rowTitle)
+                                                .foregroundStyle(.white.opacity(0.88))
+                                                .lineLimit(1)
+                                            Text(pastTrack.artist)
+                                                .font(SurTokens.TypeScale.rowSubtitle)
+                                                .foregroundStyle(.white.opacity(0.55))
+                                                .lineLimit(1)
+                                        }
+                                        Spacer()
+                                        Image(systemName: "clock.arrow.circlepath")
+                                            .font(.caption)
+                                            .foregroundStyle(.white.opacity(0.4))
                                     }
-                                    Spacer()
-                                    if nextTrack.duration > 0 {
-                                        Text(nextTrack.formattedDuration)
-                                            .font(.system(size: 11, design: .monospaced))
-                                            .foregroundStyle(.white.opacity(0.55))
-                                    }
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                                 }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .buttonStyle(SurPressScaleButtonStyle())
                             }
-                            .buttonStyle(.plain)
+                        }
+
+                        if !player.upNext.isEmpty {
+                            Text("CONTINUE PLAYING")
+                                .font(SurTokens.TypeScale.badge)
+                                .tracking(0.8)
+                                .foregroundStyle(.white.opacity(0.55))
+                                .padding(.horizontal, 4)
+                                .padding(.top, historyItems.isEmpty ? 0 : 8)
+
+                            ForEach(player.upNext) { nextTrack in
+                                Button {
+                                    player.jumpToQueuedTrack(nextTrack)
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        ArtworkView(data: nextTrack.artworkData, artworkURL: nextTrack.artworkURL, cornerRadius: 7)
+                                            .frame(width: 42, height: 42)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(nextTrack.title)
+                                                .font(SurTokens.TypeScale.rowTitle)
+                                                .foregroundStyle(.white)
+                                                .lineLimit(1)
+                                            Text(nextTrack.artist)
+                                                .font(SurTokens.TypeScale.rowSubtitle)
+                                                .foregroundStyle(.white.opacity(0.65))
+                                                .lineLimit(1)
+                                        }
+                                        Spacer()
+                                        if nextTrack.duration > 0 {
+                                            Text(nextTrack.formattedDuration)
+                                                .font(.system(size: 11, design: .monospaced))
+                                                .foregroundStyle(.white.opacity(0.55))
+                                        }
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                }
+                                .buttonStyle(SurPressScaleButtonStyle())
+                            }
                         }
                     }
                     .padding(16)

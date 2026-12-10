@@ -4,6 +4,7 @@ import SwiftUI
 struct MiniPlayerView: View {
     @Bindable var player: AudioPlayerEngine
     @State private var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
@@ -25,7 +26,7 @@ struct MiniPlayerView: View {
                                 .frame(width: 36, height: 36)
                                 .liquidGlass(in: Circle(), interactive: true)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.92))
                         .disabled(player.currentTrack == nil)
 
                         Button {
@@ -37,7 +38,7 @@ struct MiniPlayerView: View {
                                 .frame(width: 48, height: 48)
                                 .background(Color.appleMusicRed.gradient, in: Circle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.92))
                         .disabled(player.currentTrack == nil)
 
                         Button {
@@ -49,14 +50,14 @@ struct MiniPlayerView: View {
                                 .frame(width: 36, height: 36)
                                 .liquidGlass(in: Circle(), interactive: true)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.92))
                         .disabled(player.currentTrack == nil)
                     }
                 }
             }
             .frame(width: 280, height: 280)
             .onHover { hovering in
-                withAnimation(.easeInOut(duration: 0.15)) {
+                withAnimation(reduceMotion ? nil : SurTokens.Motion.press) {
                     isHovered = hovering
                 }
             }
@@ -64,10 +65,10 @@ struct MiniPlayerView: View {
             VStack(spacing: 4) {
                 if let track = player.currentTrack {
                     Text(track.title)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(SurTokens.TypeScale.rowTitle)
                         .lineLimit(1)
                     Text("\(track.artist) — \(track.album)")
-                        .font(.system(size: 11))
+                        .font(SurTokens.TypeScale.rowSubtitle)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
 
