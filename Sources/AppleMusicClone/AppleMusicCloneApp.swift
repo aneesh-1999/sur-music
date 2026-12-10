@@ -116,7 +116,7 @@ struct AppleMusicCloneApp: App {
         }
 
         Window("Sur Music MiniPlayer", id: "miniplayer") {
-            MiniPlayerView(player: player)
+            MiniPlayerView(player: player, library: library)
                 .tint(Color.appleMusicRed)
         }
         .windowResizability(.contentSize)

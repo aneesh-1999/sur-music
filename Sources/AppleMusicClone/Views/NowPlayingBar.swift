@@ -329,106 +329,35 @@ struct NowPlayingBar: View {
 
     @ViewBuilder
     private func moreMenuButton(compact: Bool) -> some View {
-        Menu {
-            if let track = player.currentTrack {
-                let q = player.activeQualityLabel.isEmpty ? (track.isOnline ? "AAC 256k" : track.url.pathExtension.uppercased()) : player.activeQualityLabel
-                if !q.isEmpty {
-                    Text(EqualizerEngine.shared.isEnabled ? "\(q) · EQ Active" : q)
+        PlayerActionsMenu(
+            player: player,
+            library: library,
+            compactMode: compact,
+            volumeIcon: volumeIcon,
+            onOpenPlaylist: { showPlaylistPopover = true },
+            onOpenEqualizer: { showEqualizerPopover = true },
+            onOpenSleepOptions: { showOptionsPopover = true },
+            onOpenArtist: onOpenArtist,
+            onToggleLyrics: {
+                withAnimation(reduceMotion ? nil : SurTokens.Motion.transition) {
+                    expandedPlayerMode = .lyrics
+                    showExpandedPlayer = true
                 }
-                Divider()
-                Button {
-                    showPlaylistPopover = true
-                } label: {
-                    Label("Add to Playlist...", systemImage: "plus.rectangle.on.folder")
-                }
-                if track.isOnline {
-                    let vid = track.videoId ?? ""
-                    let isDownloaded = library.tracks.first(where: { $0.videoId == vid })?.isDownloaded ?? track.isDownloaded
-                    Button {
-                        if !isDownloaded {
-                            Task { await library.downloadTrack(track) }
-                        }
-                    } label: {
-                        Label(isDownloaded ? "Downloaded" : "Download Offline", systemImage: isDownloaded ? "checkmark.circle.fill" : "arrow.down.circle")
-                    }
-                    .disabled(isDownloaded)
-                }
-                Button {
-                    onOpenArtist?(track)
-                } label: {
-                    Label("Go to Artist", systemImage: "music.mic")
-                }
-                Divider()
-            }
-
-            if compact {
-                Button {
-                    withAnimation(reduceMotion ? nil : SurTokens.Motion.transition) {
-                        expandedPlayerMode = .lyrics
-                        showExpandedPlayer = true
-                    }
-                } label: {
-                    Label("Lyrics", systemImage: "quote.bubble")
-                }
-                Button {
-                    showQueuePopover = true
-                } label: {
-                    Label("Up Next Queue", systemImage: "list.bullet")
-                }
-                Button {
-                    player.isMuted.toggle()
-                } label: {
-                    Label(player.isMuted ? "Unmute" : "Mute", systemImage: volumeIcon)
-                }
-                Divider()
-            }
-
-            Button {
+            },
+            onOpenQueue: { showQueuePopover = true },
+            onOpenVideo: {
                 withAnimation(reduceMotion ? nil : SurTokens.Motion.transition) {
                     expandedPlayerMode = .video
                     showExpandedPlayer = true
                 }
-            } label: {
-                Label("Music Video", systemImage: "play.rectangle")
-            }
-            .disabled(player.currentTrack?.videoId == nil)
-
-            Button {
-                showEqualizerPopover = true
-            } label: {
-                Label("10-Band Equalizer", systemImage: "slider.vertical.3")
-            }
-
-            Button {
-                showOptionsPopover = true
-            } label: {
-                Label("Sleep Timer & Speed", systemImage: (player.sleepTimerRemaining != nil || player.stopAfterCurrentTrack) ? "moon.zzz.fill" : "timer")
-            }
-
-            Button {
-                openWindow(id: "miniplayer")
-            } label: {
-                Label("Open MiniPlayer", systemImage: "pip.enter")
-            }
-
-            Button {
+            },
+            onToggleExpand: {
                 withAnimation(reduceMotion ? nil : SurTokens.Motion.transition) {
                     showExpandedPlayer.toggle()
                 }
-            } label: {
-                Label(showExpandedPlayer ? "Collapse Player" : "Expand Player", systemImage: showExpandedPlayer ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-            }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 28, height: 28)
-                .contentShape(Circle())
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("More Player Controls")
+            },
+            onOpenMiniPlayer: { openWindow(id: "miniplayer") }
+        )
     }
 
     @ViewBuilder
@@ -513,19 +442,7 @@ struct NowPlayingBar: View {
                 .disabled(player.currentTrack == nil)
             }
 
-            Button {
-                showOptionsPopover.toggle()
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 26, height: 26)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .popover(isPresented: $showOptionsPopover, arrowEdge: .top) {
-                PlaybackOptionsPopover(player: player)
-            }
+            moreMenuButton(compact: true)
 
             GlassIconButton(
                 systemName: showExpandedPlayer ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
@@ -588,20 +505,7 @@ struct NowPlayingBar: View {
             .buttonStyle(.plain)
             .disabled(player.currentTrack == nil)
 
-            Button {
-                showOptionsPopover.toggle()
-            } label: {
-                Image(systemName: "rectangle.3.group")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 26, height: 26)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .help("Mini-Player Layout & Playback Options")
-            .popover(isPresented: $showOptionsPopover, arrowEdge: .top) {
-                PlaybackOptionsPopover(player: player)
-            }
+            moreMenuButton(compact: true)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
@@ -1074,5 +978,207 @@ struct QueuePopoverView: View {
                 .frame(width: 320, height: 340)
             }
         }
+    }
+}
+
+/// Shared three-dot player actions menu used across Full Bar, Compact Bar, Artwork-Only Bar, and MiniPlayer.
+struct PlayerActionsMenu: View {
+    @Bindable var player: AudioPlayerEngine
+    @Bindable var library: MusicLibraryStore
+    var compactMode: Bool = false
+    var volumeIcon: String = "speaker.wave.2.fill"
+    var lightForeground: Bool = false
+    var onOpenPlaylist: (() -> Void)? = nil
+    var onOpenEqualizer: (() -> Void)? = nil
+    var onOpenSleepOptions: (() -> Void)? = nil
+    var onOpenArtist: ((Track) -> Void)? = nil
+    var onToggleLyrics: (() -> Void)? = nil
+    var onOpenQueue: (() -> Void)? = nil
+    var onOpenVideo: (() -> Void)? = nil
+    var onToggleExpand: (() -> Void)? = nil
+    var onOpenMiniPlayer: (() -> Void)? = nil
+
+    private var preferences: AppPreferences { .shared }
+
+    var body: some View {
+        let track = player.currentTrack
+        let isFav = track.map { t in
+            library.tracks.first(where: { $0.id == t.id || (t.videoId != nil && $0.videoId == t.videoId) })?.isFavorite ?? t.isFavorite
+        } ?? false
+        let isDownloaded: Bool = {
+            guard let t = track, t.isOnline, let vid = t.videoId else { return false }
+            return library.tracks.first(where: { $0.videoId == vid })?.isDownloaded ?? t.isDownloaded
+        }()
+
+        Menu {
+            if let track {
+                let q = player.activeQualityLabel.isEmpty ? (track.isOnline ? "AAC 256k" : track.url.pathExtension.uppercased()) : player.activeQualityLabel
+                if !q.isEmpty {
+                    Text(EqualizerEngine.shared.isEnabled ? "\(q) · EQ Active" : q)
+                }
+                Divider()
+            }
+
+            Button {
+                onOpenPlaylist?()
+            } label: {
+                Label("Add to Playlist...", systemImage: "plus.rectangle.on.folder")
+            }
+            .disabled(track == nil || onOpenPlaylist == nil)
+
+            Button {
+                guard let track else { return }
+                if let existing = library.tracks.first(where: { $0.id == track.id || (track.videoId != nil && $0.videoId == track.videoId) }) {
+                    library.toggleFavorite(trackID: existing.id)
+                } else {
+                    _ = library.addOnlineTrack(track, favorite: true)
+                }
+            } label: {
+                Label(isFav ? "Remove Favorite" : "Favorite", systemImage: isFav ? "star.slash" : "star")
+            }
+            .disabled(track == nil)
+
+            Button {
+                guard let track, track.isOnline, !isDownloaded else { return }
+                Task { await library.downloadTrack(track) }
+            } label: {
+                Label(isDownloaded ? "Downloaded" : "Download Offline", systemImage: isDownloaded ? "checkmark.circle.fill" : "arrow.down.circle")
+            }
+            .disabled(track == nil || !(track?.isOnline ?? false) || isDownloaded)
+
+            Button {
+                guard let track else { return }
+                player.playNextInQueue(track)
+            } label: {
+                Label("Play Next", systemImage: "text.insert")
+            }
+            .disabled(track == nil)
+
+            Button {
+                guard let track else { return }
+                player.appendToQueue(track)
+            } label: {
+                Label("Add to Queue", systemImage: "text.append")
+            }
+            .disabled(track == nil)
+
+            Button {
+                guard let track else { return }
+                onOpenArtist?(track)
+            } label: {
+                Label("Go to Artist", systemImage: "music.mic")
+            }
+            .disabled(track == nil || onOpenArtist == nil)
+
+            Button {
+                guard let track else { return }
+                let pb = NSPasteboard.general
+                pb.clearContents()
+                let text = track.videoId.map { "\(track.title) — \(track.artist) (https://youtube.com/watch?v=\($0))" } ?? "\(track.title) — \(track.artist)"
+                pb.setString(text, forType: .string)
+            } label: {
+                Label("Share Song Link", systemImage: "square.and.arrow.up")
+            }
+            .disabled(track == nil)
+
+            Divider()
+
+            if compactMode {
+                if let onToggleLyrics {
+                    Button(action: onToggleLyrics) {
+                        Label("Lyrics", systemImage: "quote.bubble")
+                    }
+                }
+                if let onOpenQueue {
+                    Button(action: onOpenQueue) {
+                        Label("Up Next Queue", systemImage: "list.bullet")
+                    }
+                }
+                Button {
+                    player.isMuted.toggle()
+                } label: {
+                    Label(player.isMuted ? "Unmute" : "Mute", systemImage: volumeIcon)
+                }
+                Divider()
+            }
+
+            if let onOpenSleepOptions {
+                Button(action: onOpenSleepOptions) {
+                    Label("Sleep Timer & Speed", systemImage: (player.sleepTimerRemaining != nil || player.stopAfterCurrentTrack) ? "moon.zzz.fill" : "timer")
+                }
+            }
+
+            if let onOpenEqualizer {
+                Button(action: onOpenEqualizer) {
+                    Label("10-Band Equalizer", systemImage: "slider.vertical.3")
+                }
+            }
+
+            Menu {
+                ForEach(AppPreferences.VideoPlaybackMode.allCases, id: \.self) { mode in
+                    Button {
+                        preferences.videoPlaybackMode = mode
+                    } label: {
+                        Label(mode.rawValue, systemImage: preferences.videoPlaybackMode == mode ? "checkmark" : "play.rectangle")
+                    }
+                }
+            } label: {
+                Label("Video Quality", systemImage: "sparkles.tv")
+            }
+
+            if let onOpenVideo {
+                Button(action: onOpenVideo) {
+                    Label("Open Music Video", systemImage: "play.rectangle")
+                }
+                .disabled(track?.videoId == nil)
+            }
+
+            Divider()
+
+            Menu {
+                ForEach(MiniPlayerLayout.allCases) { layout in
+                    Button {
+                        preferences.miniPlayerLayout = layout
+                    } label: {
+                        Label(layout.rawValue, systemImage: preferences.miniPlayerLayout == layout ? "checkmark" : "rectangle.3.group")
+                    }
+                }
+                Divider()
+                Button {
+                    preferences.miniPlayerLarge = false
+                } label: {
+                    Label("MiniPlayer Window: Compact", systemImage: !preferences.miniPlayerLarge ? "checkmark" : "pip")
+                }
+                Button {
+                    preferences.miniPlayerLarge = true
+                } label: {
+                    Label("MiniPlayer Window: Large", systemImage: preferences.miniPlayerLarge ? "checkmark" : "pip.fill")
+                }
+            } label: {
+                Label("Player Size", systemImage: "rectangle.3.group")
+            }
+
+            if let onOpenMiniPlayer {
+                Button(action: onOpenMiniPlayer) {
+                    Label("Open MiniPlayer Window", systemImage: "pip.enter")
+                }
+            }
+
+            if let onToggleExpand {
+                Button(action: onToggleExpand) {
+                    Label("Expand / Collapse Player", systemImage: "arrow.up.left.and.arrow.down.right")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(lightForeground ? Color.white : Color.secondary)
+                .frame(width: 28, height: 28)
+                .contentShape(Circle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Player Actions & Size")
     }
 }

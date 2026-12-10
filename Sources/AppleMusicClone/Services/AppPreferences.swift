@@ -114,6 +114,7 @@ final class AppPreferences {
         static let preferredVideoQuality = "surmusic.preferredVideoQuality"
         static let videoPlaybackMode = "surmusic.videoPlaybackMode"
         static let isSidebarCollapsed = "surmusic.isSidebarCollapsed"
+        static let miniPlayerLarge = "surmusic.miniPlayerLarge"
         static let animatedCanvasEnabled = "surmusic.animatedCanvasEnabled"
         static let crossfadeSeconds = "surmusic.crossfadeSeconds"
         static let lyricsOffsetsMs = "surmusic.lyricsOffsetsMs"
@@ -288,6 +289,12 @@ final class AppPreferences {
         }
     }
 
+    var miniPlayerLarge: Bool {
+        didSet {
+            UserDefaults.standard.set(miniPlayerLarge, forKey: Keys.miniPlayerLarge)
+        }
+    }
+
     var lyricsWordByWord: Bool {
         didSet {
             UserDefaults.standard.set(lyricsWordByWord, forKey: Keys.lyricsWordByWord)
@@ -450,6 +457,7 @@ final class AppPreferences {
         }
 
         self.isSidebarCollapsed = UserDefaults.standard.bool(forKey: Keys.isSidebarCollapsed)
+        self.miniPlayerLarge = UserDefaults.standard.bool(forKey: Keys.miniPlayerLarge)
         self.hasCompletedOnboarding = UserDefaults.standard.bool(forKey: Keys.hasCompletedOnboarding)
         self.userDisplayName = UserDefaults.standard.string(forKey: Keys.userDisplayName) ?? ""
 

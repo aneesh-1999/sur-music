@@ -4,13 +4,14 @@ import SwiftUI
 /// Floating Sur Music MiniPlayer window with compact/large toggle, always-on-top pin, and artwork palette backdrop.
 struct MiniPlayerView: View {
     @Bindable var player: AudioPlayerEngine
+    @Bindable var library: MusicLibraryStore
+    @Bindable private var preferences = AppPreferences.shared
     @State private var isHovered = false
-    @State private var isLarge = false
     @State private var isAlwaysOnTop = false
     @State private var ambientPalette: SurArtworkPalette = .fallback
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var cardWidth: CGFloat { isLarge ? 360 : 280 }
+    private var cardWidth: CGFloat { preferences.miniPlayerLarge ? 360 : 280 }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -39,17 +40,26 @@ struct MiniPlayerView: View {
 
                         Button {
                             withAnimation(reduceMotion ? nil : SurTokens.Motion.transition) {
-                                isLarge.toggle()
+                                preferences.miniPlayerLarge.toggle()
                             }
                         } label: {
-                            Image(systemName: isLarge ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                            Image(systemName: preferences.miniPlayerLarge ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .frame(width: 26, height: 26)
                                 .surGlass(in: Circle(), interactive: true)
                         }
                         .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.90))
-                        .help(isLarge ? "Compact Size" : "Large Size")
+                        .help(preferences.miniPlayerLarge ? "Compact Size" : "Large Size")
+
+                        PlayerActionsMenu(
+                            player: player,
+                            library: library,
+                            compactMode: true,
+                            lightForeground: true
+                        )
+                        .frame(width: 26, height: 26)
+                        .surGlass(in: Circle(), interactive: true)
                     }
                     .padding(10)
 
