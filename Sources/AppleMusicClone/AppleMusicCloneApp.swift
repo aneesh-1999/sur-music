@@ -20,7 +20,7 @@ struct AppleMusicCloneApp: App {
                     installSpacebarShortcutMonitorIfNeeded()
                 }
         }
-        .windowStyle(.titleBar)
+        .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Add Music Folder...") {
@@ -84,6 +84,35 @@ struct AppleMusicCloneApp: App {
                 }
                 .keyboardShortcut(.downArrow, modifiers: [.command])
             }
+
+            CommandMenu("Navigate") {
+                Button("Home") { postNav(.onlineBrowse) }
+                    .keyboardShortcut("1", modifiers: [.command])
+                Button("Radio") { postNav(.onlineRadio) }
+                    .keyboardShortcut("2", modifiers: [.command])
+                Button("Search") { postNav(.onlineSearch) }
+                    .keyboardShortcut("f", modifiers: [.command])
+                Button("Search (Tab 3)") { postNav(.onlineSearch) }
+                    .keyboardShortcut("3", modifiers: [.command])
+                Divider()
+                Button("Recently Added") { postNav(.recentlyAdded) }
+                    .keyboardShortcut("4", modifiers: [.command])
+                Button("History") { postNav(.history) }
+                    .keyboardShortcut("5", modifiers: [.command])
+                Button("Statistics") { postNav(.stats) }
+                    .keyboardShortcut("6", modifiers: [.command])
+                Button("Artists") { postNav(.artists) }
+                    .keyboardShortcut("7", modifiers: [.command])
+                Button("Albums") { postNav(.albums) }
+                    .keyboardShortcut("8", modifiers: [.command])
+                Button("Favorites") { postNav(.favorites) }
+                    .keyboardShortcut("9", modifiers: [.command])
+                Divider()
+                Button("Toggle Lyrics Panel") {
+                    NotificationCenter.default.post(name: .surToggleLyrics, object: nil)
+                }
+                .keyboardShortcut("l", modifiers: [.command])
+            }
         }
 
         Window("Sur Music MiniPlayer", id: "miniplayer") {
@@ -120,4 +149,13 @@ struct AppleMusicCloneApp: App {
             return event
         }
     }
+
+    private func postNav(_ item: SidebarItem) {
+        NotificationCenter.default.post(name: .surSelectSidebarItem, object: item)
+    }
+}
+
+extension Notification.Name {
+    static let surSelectSidebarItem = Notification.Name("surSelectSidebarItem")
+    static let surToggleLyrics = Notification.Name("surToggleLyrics")
 }

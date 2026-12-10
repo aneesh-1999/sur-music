@@ -21,6 +21,7 @@ struct ContentView: View {
     @State private var renameText = ""
     @State private var playbackErrorMessage: String?
     @State private var ambientPalette: SurArtworkPalette = .fallback
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let scale = preferences.uiScale
@@ -76,20 +77,20 @@ struct ContentView: View {
 
                         if isSidebarCollapsed && !showExpandedPlayer {
                             Button {
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                withAnimation(reduceMotion ? nil : SurTokens.Motion.transition) {
                                     isSidebarCollapsed = false
                                 }
                             } label: {
                                 Image(systemName: "sidebar.left")
                                     .font(.system(size: 13, weight: .semibold))
                                     .foregroundStyle(.primary)
-                                    .frame(width: 34, height: 34)
-                                    .liquidGlass(in: Circle(), interactive: true)
+                                    .frame(width: 32, height: 32)
+                                    .surGlass(in: Circle(), interactive: true)
                                     .contentShape(Circle())
                             }
-                            .buttonStyle(.plain)
-                            .padding(.leading, 16)
-                            .padding(.top, 14)
+                            .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.92))
+                            .padding(.leading, 82)
+                            .padding(.top, 10)
                             .zIndex(50)
                             .help("Show Navigation Sidebar (⌘\\)")
                         }
@@ -197,10 +198,20 @@ struct ContentView: View {
                 playbackErrorMessage = message
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .surSelectSidebarItem)) { note in
+            if let item = note.object as? SidebarItem {
+                selectTab(item)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .surToggleLyrics)) { _ in
+            withAnimation(reduceMotion ? nil : SurTokens.Motion.transition) {
+                showLyrics.toggle()
+            }
+        }
         .background {
             // Hidden button for ⌘\ keyboard shortcut to toggle sidebar
             Button("") {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                withAnimation(reduceMotion ? nil : SurTokens.Motion.transition) {
                     isSidebarCollapsed.toggle()
                 }
             }
@@ -297,7 +308,7 @@ struct ContentView: View {
                 .help("Collapse Sidebar (⌘\\)")
             }
             .padding(.horizontal, 14)
-            .padding(.top, 14)
+            .padding(.top, 38)
             .padding(.bottom, 10)
 
             ScrollView(showsIndicators: false) {
@@ -488,13 +499,44 @@ struct ContentView: View {
 
             Divider().opacity(0.35)
 
-            // Bottom Pinned Settings Row (above bottom NowPlayingBar clearance)
-            VStack(spacing: 4) {
-                SidebarTabButton(
-                    title: "Settings",
-                    systemImage: "gearshape.fill",
-                    isSelected: !showExpandedPlayer && selection == .settings
-                ) { selectTab(.settings) }
+            // Bottom Pinned Profile & Settings Row (above bottom NowPlayingBar clearance)
+            VStack(spacing: 6) {
+                Button {
+                    selectTab(.settings)
+                } label: {
+                    HStack(spacing: 10) {
+                        ZStack {
+                            Circle()
+                                .fill(Color.appleMusicRed.gradient)
+                                .frame(width: 28, height: 28)
+                            Text(String((preferences.userDisplayName.isEmpty ? "S" : preferences.userDisplayName).prefix(1)).uppercased())
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(preferences.userDisplayName.isEmpty ? "Sur Music" : preferences.userDisplayName)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Text("Account & Settings")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(!showExpandedPlayer && selection == .settings ? Color.appleMusicRed : .secondary)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: SurTokens.Radius.md, style: .continuous)
+                            .fill(!showExpandedPlayer && selection == .settings ? SurTokens.Colors.surfaceElevated(.dark) : .clear)
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(SurPressScaleButtonStyle())
+                .help("Open Account & Settings")
             }
             .padding(.horizontal, 10)
             .padding(.top, 8)
