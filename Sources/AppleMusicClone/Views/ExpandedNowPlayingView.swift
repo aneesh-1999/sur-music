@@ -522,23 +522,44 @@ struct ExpandedNowPlayingView: View {
                                     .foregroundStyle(.white.opacity(0.8))
                                     .multilineTextAlignment(.center)
                                     .padding(.horizontal, 24)
-                                Button {
-                                    videoController.stopAndClear()
-                                    videoController.loadIfNeeded(
-                                        for: player.currentTrack,
-                                        currentTime: player.currentTime,
-                                        isPlaying: player.isPlaying,
-                                        rate: player.playbackRate
-                                    )
-                                } label: {
-                                    Label("Retry", systemImage: "arrow.clockwise")
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 7)
-                                        .liquidGlass(in: Capsule(), interactive: true)
+                                HStack(spacing: 10) {
+                                    Button {
+                                        videoController.stopAndClear()
+                                        videoController.loadIfNeeded(
+                                            for: player.currentTrack,
+                                            currentTime: player.currentTime,
+                                            isPlaying: player.isPlaying,
+                                            rate: player.playbackRate
+                                        )
+                                    } label: {
+                                        Label("Retry", systemImage: "arrow.clockwise")
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 7)
+                                            .liquidGlass(in: Capsule(), interactive: true)
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    if videoController.noSmoothStreamAvailable {
+                                        Button {
+                                            videoController.switchVideoMode(
+                                                .hdYouTube,
+                                                at: player.currentTime,
+                                                isPlaying: player.isPlaying,
+                                                rate: player.playbackRate
+                                            )
+                                        } label: {
+                                            Label("Try HD", systemImage: "sparkles.tv")
+                                                .font(.system(size: 12, weight: .semibold))
+                                                .foregroundStyle(.white)
+                                                .padding(.horizontal, 14)
+                                                .padding(.vertical, 7)
+                                                .background(Color.appleMusicRed.gradient, in: Capsule())
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
                                 }
-                                .buttonStyle(.plain)
 
                                 HStack(spacing: 8) {
                                     TextField("Paste YouTube link or video ID...", text: $customVideoURLInput)

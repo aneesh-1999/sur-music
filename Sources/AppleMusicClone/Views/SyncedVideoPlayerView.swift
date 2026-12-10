@@ -25,7 +25,11 @@ final class SyncedVideoController {
     fileprivate(set) var iframeQualityLabel: String = "HD"
     private(set) var isLoading: Bool = false
     private(set) var errorMessage: String?
+    private(set) var noSmoothStreamAvailable: Bool = false
 
+    private var currentTrackRef: Track?
+    private var transitionStartTime: CFAbsoluteTime = 0
+    private var loggedFirstFrameForTransition: Bool = false
     private var resolvedVideoId: String?
     private var introOffsetSeconds: TimeInterval = 0
     private var expectedDuration: TimeInterval = 0
@@ -79,22 +83,90 @@ final class SyncedVideoController {
 
     func switchVideoMode(_ mode: AppPreferences.VideoPlaybackMode, at currentTime: TimeInterval, isPlaying: Bool, rate: Float) {
         AppPreferences.shared.videoPlaybackMode = mode
-        guard let resolvedVideoId else { return }
         desiredTime = currentTime
         desiredIsPlaying = isPlaying
         desiredRate = rate
+        noSmoothStreamAvailable = false
         errorMessage = nil
-        isLoading = true
+        transitionStartTime = CFAbsoluteTimeGetCurrent()
+        loggedFirstFrameForTransition = false
+
+        print("[SurMusic Video] switchVideoMode -> \(mode.rawValue) at \(String(format: "%.1f", currentTime))s (resolvedVideoId=\(resolvedVideoId ?? "nil"), bundleStreams=\(bundle?.streams.count ?? 0))")
 
         if mode == .hdYouTube {
+            // Stop AVPlayer first before starting YouTube IFrame
+            stopAVPlayerOnly()
+            guard let resolvedVideoId else {
+                if let track = currentTrackRef {
+                    loadedTrackKey = nil
+                    loadIfNeeded(for: track, currentTime: currentTime, isPlaying: isPlaying, rate: rate)
+                } else {
+                    isLoading = false
+                    errorMessage = "No video loaded to switch to HD."
+                }
+                return
+            }
+            isLoading = true
             startYouTubeIFrame(videoId: resolvedVideoId, at: currentTime, isPlaying: isPlaying, rate: rate)
-        } else if let bundle, let hls = preferredHLSStream(in: bundle) {
-            startAVStream(hls, at: currentTime, isPlaying: isPlaying, rate: rate)
-        } else if let fallback360 = fallbackProgressiveStream() {
-            startAVStream(fallback360, at: currentTime, isPlaying: isPlaying, rate: rate)
-        } else {
-            isLoading = false
+            return
         }
+
+        // Switching HD -> Smooth: fully stop and unload WKWebView first
+        unloadIFrameWebView()
+        failedStreamIDs.removeAll()
+
+        if let bundle, !bundle.streams.isEmpty {
+            if let hls = preferredHLSStream(in: bundle) {
+                startAVStream(hls, at: currentTime, isPlaying: isPlaying, rate: rate)
+                return
+            }
+            if let fallback360 = fallbackProgressiveStream() {
+                startAVStream(fallback360, at: currentTime, isPlaying: isPlaying, rate: rate)
+                return
+            }
+        }
+
+        // Re-resolve native streams if bundle is nil or stale
+        if let track = currentTrackRef, let vid = track.videoId {
+            isLoading = true
+            backend = .none
+            let key = loadedTrackKey ?? "\(vid)|\(track.title)"
+            loadTask?.cancel()
+            loadTask = Task { [weak self] in
+                let target = await LastWaveOnlineService.shared.resolveVideoTarget(
+                    videoId: vid,
+                    title: track.title,
+                    artist: track.artist
+                )
+                guard !Task.isCancelled, let self, self.loadedTrackKey == key else { return }
+                self.applyResolvedTarget(target, at: self.desiredTime, isPlaying: self.desiredIsPlaying, rate: self.desiredRate)
+            }
+        } else {
+            backend = .none
+            isLoading = false
+            noSmoothStreamAvailable = true
+            errorMessage = "No smooth stream for this video. Try HD"
+        }
+    }
+
+    private func stopAVPlayerOnly() {
+        statusObserver?.invalidate()
+        statusObserver = nil
+        videoPlayer?.pause()
+        videoPlayer?.replaceCurrentItem(with: nil)
+        videoPlayer = nil
+        selectedStream = nil
+    }
+
+    private func unloadIFrameWebView() {
+        if let webView = activeWebView {
+            webView.evaluateJavaScript("if (window.player && player.stopVideo) { player.stopVideo(); }", completionHandler: nil)
+            webView.stopLoading()
+        }
+        activeWebView = nil
+        iframeIsReady = false
+        iframePlayerState = -1
+        YouTubeIFramePool.shared.hasLoadedInitialHTML = false
     }
 
     var hlsStreamsForMenu: [LastWaveOnlineService.VideoStreamOption] {
@@ -115,13 +187,17 @@ final class SyncedVideoController {
         }
 
         stopAndClear()
+        currentTrackRef = track
         loadedTrackKey = key
         expectedDuration = track.duration
         desiredTime = currentTime
         desiredIsPlaying = isPlaying
         desiredRate = rate
+        transitionStartTime = CFAbsoluteTimeGetCurrent()
+        loggedFirstFrameForTransition = false
         isLoading = true
         errorMessage = nil
+        noSmoothStreamAvailable = false
 
         loadTask = Task { [weak self] in
             let target = await LastWaveOnlineService.shared.resolveVideoTarget(
@@ -171,22 +247,25 @@ final class SyncedVideoController {
             return
         }
 
-        // Smooth (default): Native AVPlayer with HLS when offered, otherwise fast 360p MP4
+        // Smooth (default): ALWAYS native AVPlayer (HLS when available, otherwise 360p MP4). Never silently switch to YouTube embed.
         if let bundle = target.bundle,
            let hlsOption = preferredHLSStream(in: bundle) {
-            print("[SurMusic Video] Smooth (Native H.264 HLS): videoId=\(target.resolvedVideoId) quality=\(hlsOption.qualityLabel)")
+            print("[SurMusic Video] Smooth -> AVPlayer HLS: videoId=\(target.resolvedVideoId) quality=\(hlsOption.qualityLabel)")
             startAVStream(hlsOption, at: currentTime, isPlaying: isPlaying, rate: rate)
             return
         }
 
         if let fallback360 = fallbackProgressiveStream() {
-            print("[SurMusic Video] Smooth (Native 360p MP4): videoId=\(target.resolvedVideoId)")
+            print("[SurMusic Video] Smooth -> AVPlayer 360p MP4: videoId=\(target.resolvedVideoId)")
             startAVStream(fallback360, at: currentTime, isPlaying: isPlaying, rate: rate)
             return
         }
 
-        // Fallback to YouTube IFrame only if no native AV stream exists
-        startYouTubeIFrame(videoId: target.resolvedVideoId, at: currentTime, isPlaying: isPlaying, rate: rate)
+        print("[SurMusic Video] Smooth unavailable for videoId=\(target.resolvedVideoId) (no native HLS or 360p stream)")
+        backend = .none
+        isLoading = false
+        noSmoothStreamAvailable = true
+        errorMessage = "No smooth stream for this video. Try HD"
     }
 
     func selectQuality(_ option: LastWaveOnlineService.VideoStreamOption, at currentTime: TimeInterval, isPlaying: Bool, rate: Float) {
@@ -425,7 +504,11 @@ final class SyncedVideoController {
                 guard let self, self.videoPlayer?.currentItem === observedItem else { return }
                 if observedItem.status == .readyToPlay {
                     let size = observedItem.presentationSize
-                    print("[SurMusic Video] AVPlayer ReadyToPlay: client=\(option.clientName) selected=\(option.qualityLabel) presentationSize=\(Int(size.width))x\(Int(size.height))")
+                    if !self.loggedFirstFrameForTransition && self.transitionStartTime > 0 {
+                        self.loggedFirstFrameForTransition = true
+                        let ttffMs = Int((CFAbsoluteTimeGetCurrent() - self.transitionStartTime) * 1000)
+                        print("[SurMusic Video] FirstFrame mode=Smooth backend=AVPlayer stream=\(option.qualityLabel) res=\(Int(size.width))x\(Int(size.height)) ttff=\(ttffMs)ms")
+                    }
                     // Do not disable AVPlayerItemTrack on master HLS playlists (breaks AUDIO="233"->"234" 1080p variant switch);
                     // player.isMuted = true + player.volume = 0.0 already silences HLS completely.
                     if !option.isHLS {
@@ -486,13 +569,7 @@ final class SyncedVideoController {
             }
         }
 
-        // 2. Try YouTube IFrame WKWebView if not yet tried for this track
-        if !didTryIFrameForCurrentTrack, let vid = resolvedVideoId {
-            startYouTubeIFrame(videoId: vid, at: desiredTime, isPlaying: desiredIsPlaying, rate: desiredRate)
-            return
-        }
-
-        // 3. Last fallback: 360p progressive MP4
+        // 2. Last native fallback: 360p progressive MP4 (never silently switch to YouTube IFrame in Smooth mode)
         if let fallback360 = fallbackProgressiveStream() {
             startAVStream(fallback360, at: desiredTime, isPlaying: desiredIsPlaying, rate: desiredRate)
             return
@@ -500,7 +577,8 @@ final class SyncedVideoController {
 
         backend = .none
         isLoading = false
-        errorMessage = "Video stream failed to play."
+        noSmoothStreamAvailable = true
+        errorMessage = "No smooth stream for this video. Try HD"
     }
 
     private func updateDisplaySleepAssertion(shouldPreventSleep: Bool) {
