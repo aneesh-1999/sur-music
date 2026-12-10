@@ -202,13 +202,21 @@ struct NowPlayingBar: View {
                     Button {
                         player.togglePlayPause()
                     } label: {
-                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 36, height: 36)
-                            .background(Color.appleMusicRed.gradient, in: Circle())
-                            .shadow(color: Color.appleMusicRed.opacity(0.4), radius: 8, y: 2)
-                            .contentShape(Circle())
+                        ZStack {
+                            Image(systemName: player.showsPauseIcon ? "pause.fill" : "play.fill")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(.white)
+                            if player.isLoadingStream && player.wantsToPlay {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                    .tint(.white)
+                                    .offset(x: 11, y: -11)
+                            }
+                        }
+                        .frame(width: 36, height: 36)
+                        .background(Color.appleMusicRed.gradient, in: Circle())
+                        .shadow(color: Color.appleMusicRed.opacity(0.4), radius: 8, y: 2)
+                        .contentShape(Circle())
                     }
                     .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.92))
                     .disabled(player.currentTrack == nil)
@@ -437,11 +445,19 @@ struct NowPlayingBar: View {
                 .disabled(player.currentTrack == nil)
 
                 Button { player.togglePlayPause() } label: {
-                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 34, height: 34)
-                        .background(Color.appleMusicRed.gradient, in: Circle())
+                    ZStack {
+                        Image(systemName: player.showsPauseIcon ? "pause.fill" : "play.fill")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(.white)
+                        if player.isLoadingStream && player.wantsToPlay {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .tint(.white)
+                                .offset(x: 10, y: -10)
+                        }
+                    }
+                    .frame(width: 34, height: 34)
+                    .background(Color.appleMusicRed.gradient, in: Circle())
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -505,11 +521,19 @@ struct NowPlayingBar: View {
             .help(player.currentTrack.map { "\($0.title) — \($0.artist)" } ?? "Open Now Playing")
 
             Button { player.togglePlayPause() } label: {
-                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(Color.appleMusicRed.gradient, in: Circle())
+                ZStack {
+                    Image(systemName: player.showsPauseIcon ? "pause.fill" : "play.fill")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                    if player.isLoadingStream && player.wantsToPlay {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .tint(.white)
+                            .offset(x: 11, y: -11)
+                    }
+                }
+                .frame(width: 36, height: 36)
+                .background(Color.appleMusicRed.gradient, in: Circle())
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)

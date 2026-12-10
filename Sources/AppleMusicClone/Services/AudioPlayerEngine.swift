@@ -160,9 +160,15 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
     private(set) var currentTrack: Track?
     private(set) var isPlaying: Bool = false
     private(set) var isLoadingStream: Bool = false
+    private(set) var wantsToPlay: Bool = false
     private(set) var currentTime: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
     private(set) var activeQualityLabel: String = ""
+
+    /// UI helper: true when actively playing OR loading a stream that the user intends to play.
+    var showsPauseIcon: Bool {
+        isPlaying || (isLoadingStream && wantsToPlay)
+    }
 
     var volume: Float = 0.85 {
         didSet {
@@ -236,6 +242,9 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
     private var streamResolveTask: Task<Void, Never>?
     private var relatedFetchTask: Task<Void, Never>?
     private var prewarmTask: Task<Void, Never>?
+    private var loadGeneration: UInt64 = 0
+    private var toggleDebounceTask: Task<Void, Never>?
+    private var lastToggleWallTime: CFAbsoluteTime = 0
     private var preloadedItems: [String: (item: AVPlayerItem, duration: TimeInterval, qualityLabel: String)] = [:]
 
     // Crossfade state
@@ -396,38 +405,73 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
     }
 
     func togglePlayPause() {
+        setPlaybackIntent(!wantsToPlay)
+    }
+
+    func setPlaybackIntent(_ play: Bool) {
+        wantsToPlay = play
+        updateNowPlayingInfo()
+
+        // While loading a stream, only flip `wantsToPlay` and never restart or cancel the load.
+        if isLoadingStream {
+            return
+        }
+
+        let now = CFAbsoluteTimeGetCurrent()
+        let isRapidTap = (now - lastToggleWallTime) < 0.15
+        lastToggleWallTime = now
+
+        toggleDebounceTask?.cancel()
+        if isRapidTap {
+            toggleDebounceTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                guard !Task.isCancelled, let self else { return }
+                self.applyPlaybackIntent()
+            }
+        } else {
+            applyPlaybackIntent()
+        }
+    }
+
+    private func applyPlaybackIntent() {
+        guard !isLoadingStream else { return }
+
         if let avPlayer {
-            if isPlaying {
+            if wantsToPlay {
+                if !isPlaying {
+                    avPlayer.playImmediately(atRate: playbackRate)
+                    isPlaying = true
+                }
+            } else if isPlaying {
                 avPlayer.pause()
                 isPlaying = false
                 AppPreferences.shared.savePlaybackPosition(track: currentTrack, time: livePlaybackTime)
-            } else {
-                avPlayer.playImmediately(atRate: playbackRate)
-                isPlaying = true
             }
             updateNowPlayingInfo()
             return
         }
 
-        guard let player = audioPlayer else {
-            if let track = currentTrack {
-                startPlayback(of: track)
+        if let player = audioPlayer {
+            if wantsToPlay {
+                if !player.isPlaying {
+                    player.enableRate = true
+                    player.rate = playbackRate
+                    player.play()
+                    isPlaying = true
+                    startTimer()
+                }
+            } else if player.isPlaying {
+                player.pause()
+                isPlaying = false
+                stopTimer()
             }
+            updateNowPlayingInfo()
             return
         }
 
-        if player.isPlaying {
-            player.pause()
-            isPlaying = false
-            stopTimer()
-        } else {
-            player.enableRate = true
-            player.rate = playbackRate
-            player.play()
-            isPlaying = true
-            startTimer()
+        if wantsToPlay, let track = currentTrack {
+            startPlayback(of: track)
         }
-        updateNowPlayingInfo()
     }
 
     func playNext() {
@@ -630,6 +674,9 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
     // MARK: - Internal Playback
 
     private func startPlayback(of track: Track, preserveOutgoing: Bool = false) {
+        toggleDebounceTask?.cancel()
+        loadGeneration &+= 1
+        wantsToPlay = true
         cleanupPlayers(preserveOutgoing: preserveOutgoing)
         isCrossfadeTriggeredForCurrentTrack = false
         if !preserveOutgoing {
@@ -767,22 +814,28 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                 player.seek(to: cm)
                 self.currentTime = resumeAt
             }
-            player.playImmediately(atRate: self.playbackRate)
-
             self.isLoadingStream = false
-            self.isPlaying = true
+            if self.wantsToPlay {
+                player.playImmediately(atRate: self.playbackRate)
+                self.isPlaying = true
+            } else {
+                player.pause()
+                self.isPlaying = false
+            }
             self.activeQualityLabel = preloaded.qualityLabel
             if preloaded.duration > 0 {
                 self.duration = preloaded.duration
             }
             self.updateNowPlayingInfo()
             self.onTrackPlayed?(track)
-            print("[SurMusic Timing] preloadedItem instant start: \(Int((CFAbsoluteTimeGetCurrent() - playStart) * 1000))ms track=\"\(track.title)\"")
+            print("[SurMusic Timing] preloadedItem instant start: \(Int((CFAbsoluteTimeGetCurrent() - playStart) * 1000))ms track=\"\(track.title)\" wantsToPlay=\(self.wantsToPlay)")
             return
         }
 
+        let gen = loadGeneration
         isLoadingStream = true
         isPlaying = false
+        updateNowPlayingInfo()
 
         streamResolveTask = Task { [weak self] in
             do {
@@ -812,7 +865,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                     )
                 }
                 let resolveMs = Int((CFAbsoluteTimeGetCurrent() - resolveStart) * 1000)
-                guard !Task.isCancelled, let self, self.currentTrack?.id == track.id else { return }
+                guard !Task.isCancelled, let self, self.loadGeneration == gen, self.currentTrack?.id == track.id else { return }
 
                 let asset = AVURLAsset(
                     url: resolved.url,
@@ -822,6 +875,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                 item.preferredForwardBufferDuration = 2.5
                 let mixStart = CFAbsoluteTimeGetCurrent()
                 item.audioMix = await EqualizerEngine.shared.makeAudioMix(for: asset)
+                guard !Task.isCancelled, self.loadGeneration == gen, self.currentTrack?.id == track.id else { return }
                 let mixMs = Int((CFAbsoluteTimeGetCurrent() - mixStart) * 1000)
                 print("[SurMusic Timing] track=\"\(track.title)\" resolveStream=\(resolveMs)ms makeAudioMix=\(mixMs)ms quality=\(self.qualityLabel(for: resolved.url, track: track, localURL: nil))")
                 let player = AVPlayer(playerItem: item)
@@ -835,25 +889,32 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                 if resumeAt > 1.0 {
                     let cm = CMTime(seconds: resumeAt, preferredTimescale: 600)
                     await player.seek(to: cm)
+                    guard !Task.isCancelled, self.loadGeneration == gen, self.currentTrack?.id == track.id else { return }
                     self.currentTime = resumeAt
                 }
-                player.playImmediately(atRate: self.playbackRate)
-
-                self.isPlaying = true
+                self.isLoadingStream = false
+                if self.wantsToPlay {
+                    player.playImmediately(atRate: self.playbackRate)
+                    self.isPlaying = true
+                } else {
+                    player.pause()
+                    self.isPlaying = false
+                }
                 self.updateNowPlayingInfo()
                 self.onTrackPlayed?(track)
 
                 if let loadedDuration = try? await asset.load(.duration) {
                     let secs = CMTimeGetSeconds(loadedDuration)
-                    if secs.isFinite && secs > 0, self.currentTrack?.id == track.id {
+                    if secs.isFinite && secs > 0, self.loadGeneration == gen, self.currentTrack?.id == track.id {
                         self.duration = secs
                         self.updateNowPlayingInfo()
                     }
                 }
             } catch {
-                guard !Task.isCancelled, let self else { return }
+                guard !Task.isCancelled, let self, self.loadGeneration == gen else { return }
                 self.isLoadingStream = false
                 self.isPlaying = false
+                self.updateNowPlayingInfo()
                 self.onPlaybackError?("Could not stream \"\(track.title)\": \(error.localizedDescription)")
             }
         }
@@ -1162,8 +1223,8 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
         center.playCommand.isEnabled = true
         center.playCommand.addTarget { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, !self.isPlaying else { return }
-                self.togglePlayPause()
+                guard let self, !self.wantsToPlay else { return }
+                self.setPlaybackIntent(true)
             }
             return .success
         }
@@ -1171,8 +1232,8 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
         center.pauseCommand.isEnabled = true
         center.pauseCommand.addTarget { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, self.isPlaying else { return }
-                self.togglePlayPause()
+                guard let self, self.wantsToPlay else { return }
+                self.setPlaybackIntent(false)
             }
             return .success
         }
@@ -1222,13 +1283,14 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
             return
         }
 
+        let effectivePlaying = isPlaying || (isLoadingStream && wantsToPlay)
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: track.title,
             MPMediaItemPropertyArtist: track.artist,
             MPMediaItemPropertyAlbumTitle: track.album,
             MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
+            MPNowPlayingInfoPropertyPlaybackRate: effectivePlaying ? 1.0 : 0.0
         ]
 
         if let data = track.artworkData, let nsImage = NSImage(data: data) {
@@ -1237,8 +1299,8 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
         }
 
         center.nowPlayingInfo = info
-        center.playbackState = isPlaying ? .playing : .paused
-        DiscordRPCService.shared.update(track: track, isPlaying: isPlaying, currentTime: currentTime, duration: duration)
+        center.playbackState = effectivePlaying ? .playing : .paused
+        DiscordRPCService.shared.update(track: track, isPlaying: effectivePlaying, currentTime: currentTime, duration: duration)
     }
 
     private func qualityLabel(for resolvedURL: URL?, track: Track, localURL: URL?) -> String {

@@ -70,11 +70,19 @@ struct MiniPlayerView: View {
                         Button {
                             player.togglePlayPause()
                         } label: {
-                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.system(size: 20, weight: .bold))
-                                .foregroundStyle(.white)
-                                .frame(width: 48, height: 48)
-                                .background(Color.appleMusicRed.gradient, in: Circle())
+                            ZStack {
+                                Image(systemName: player.showsPauseIcon ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 20, weight: .bold))
+                                    .foregroundStyle(.white)
+                                if player.isLoadingStream && player.wantsToPlay {
+                                    ProgressView()
+                                        .controlSize(.mini)
+                                        .tint(.white)
+                                        .offset(x: 14, y: -14)
+                                }
+                            }
+                            .frame(width: 48, height: 48)
+                            .background(Color.appleMusicRed.gradient, in: Circle())
                         }
                         .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.92))
                         .disabled(player.currentTrack == nil)

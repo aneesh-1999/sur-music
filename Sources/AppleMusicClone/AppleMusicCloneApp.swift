@@ -42,7 +42,7 @@ struct AppleMusicCloneApp: App {
             }
 
             CommandMenu("Controls") {
-                Button(player.isPlaying ? "Pause" : "Play") {
+                Button(player.showsPauseIcon ? "Pause" : "Play") {
                     player.togglePlayPause()
                 }
                 .keyboardShortcut("p", modifiers: [.command, .option])
