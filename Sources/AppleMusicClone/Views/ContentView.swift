@@ -70,29 +70,45 @@ struct ContentView: View {
                         Divider()
                     }
 
-                    ZStack(alignment: .topLeading) {
+                    ZStack(alignment: .bottom) {
                         mainContentArea
                             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
                             .clipped()
 
+                        NowPlayingBar(
+                            player: player,
+                            library: library,
+                            showLyrics: $showLyrics,
+                            showExpandedPlayer: $showExpandedPlayer,
+                            expandedPlayerMode: $expandedPlayerMode,
+                            onOpenArtist: { track in openArtist(for: track) }
+                        )
+                        .zIndex(100)
+
                         if isSidebarCollapsed && !showExpandedPlayer {
-                            Button {
-                                withAnimation(reduceMotion ? nil : SurTokens.Motion.transition) {
-                                    isSidebarCollapsed = false
+                            VStack {
+                                HStack {
+                                    Button {
+                                        withAnimation(reduceMotion ? nil : SurTokens.Motion.transition) {
+                                            isSidebarCollapsed = false
+                                        }
+                                    } label: {
+                                        Image(systemName: "sidebar.left")
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(.primary)
+                                            .frame(width: 32, height: 32)
+                                            .surGlass(in: Circle(), interactive: true)
+                                            .contentShape(Circle())
+                                    }
+                                    .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.92))
+                                    .padding(.leading, 82)
+                                    .padding(.top, 10)
+                                    .help("Show Navigation Sidebar (⌘\\)")
+                                    Spacer()
                                 }
-                            } label: {
-                                Image(systemName: "sidebar.left")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(.primary)
-                                    .frame(width: 32, height: 32)
-                                    .surGlass(in: Circle(), interactive: true)
-                                    .contentShape(Circle())
+                                Spacer()
                             }
-                            .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.92))
-                            .padding(.leading, 82)
-                            .padding(.top, 10)
                             .zIndex(50)
-                            .help("Show Navigation Sidebar (⌘\\)")
                         }
                     }
                     .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
@@ -106,16 +122,6 @@ struct ContentView: View {
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }
-
-            NowPlayingBar(
-                player: player,
-                library: library,
-                showLyrics: $showLyrics,
-                showExpandedPlayer: $showExpandedPlayer,
-                expandedPlayerMode: $expandedPlayerMode,
-                onOpenArtist: { track in openArtist(for: track) }
-            )
-            .zIndex(100)
 
             if !preferences.hasCompletedOnboarding {
                 OnboardingOverlayView(library: library, preferences: preferences)
@@ -540,7 +546,7 @@ struct ContentView: View {
             }
             .padding(.horizontal, 10)
             .padding(.top, 8)
-            .padding(.bottom, 92)
+            .padding(.bottom, 14)
         }
         .background {
             switch preferences.surfaceStyle {
