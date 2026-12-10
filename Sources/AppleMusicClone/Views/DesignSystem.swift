@@ -1,24 +1,24 @@
 import AppKit
 import SwiftUI
 
-// MARK: - Design Tokens (Aligned with SurMusicIOS DesignSystem)
+// MARK: - Design Tokens (Mac-Tuned, Aligned with SurMusicIOS DesignSystem)
 
 enum SurTokens {
     enum Spacing {
-        static let xs: CGFloat = 8
-        static let sm: CGFloat = 12
-        static let md: CGFloat = 16
+        static let xs: CGFloat = 6
+        static let sm: CGFloat = 10
+        static let md: CGFloat = 14
         static let page: CGFloat = 24
         static let lg: CGFloat = 24
         static let xl: CGFloat = 32
     }
 
     enum Radius {
-        static let sm: CGFloat = 10
-        static let md: CGFloat = 14
-        static let lg: CGFloat = 18
-        static let card: CGFloat = 20
-        static let hero: CGFloat = 24
+        static let sm: CGFloat = 8
+        static let md: CGFloat = 12
+        static let lg: CGFloat = 16
+        static let card: CGFloat = 18
+        static let hero: CGFloat = 22
     }
 
     enum Motion {
@@ -37,6 +37,10 @@ enum SurTokens {
             scheme == .dark ? Color.white.opacity(0.075) : Color.black.opacity(0.045)
         }
 
+        static func surfaceHover(_ scheme: ColorScheme) -> Color {
+            scheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.075)
+        }
+
         static func surfaceSubtle(_ scheme: ColorScheme) -> Color {
             scheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.03)
         }
@@ -47,12 +51,40 @@ enum SurTokens {
     }
 
     enum TypeScale {
-        static let pageTitle = Font.system(size: 32, weight: .bold, design: .rounded)
-        static let sectionTitle = Font.system(size: 21, weight: .bold, design: .rounded)
-        static let cardTitle = Font.headline.weight(.bold)
-        static let rowTitle = Font.subheadline.weight(.semibold)
-        static let rowSubtitle = Font.caption
-        static let badge = Font.caption2.weight(.bold)
+        static let pageTitle = Font.system(size: 28, weight: .bold, design: .rounded)
+        static let sectionTitle = Font.system(size: 19, weight: .bold, design: .rounded)
+        static let cardTitle = Font.system(size: 15, weight: .bold)
+        static let rowTitle = Font.system(size: 13.5, weight: .semibold)
+        static let rowSubtitle = Font.system(size: 12)
+        static let badge = Font.system(size: 10.5, weight: .bold)
+    }
+}
+
+// MARK: - Pointer & Press Interaction Styles
+
+struct SurPressScaleButtonStyle: ButtonStyle {
+    var pressedScale: CGFloat = 0.96
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? pressedScale : 1.0)
+            .animation(reduceMotion ? nil : SurTokens.Motion.press, value: configuration.isPressed)
+    }
+}
+
+struct SurGlassSurfaceModifier<S: InsettableShape>: ViewModifier {
+    let shape: S
+    var interactive: Bool = false
+
+    func body(content: Content) -> some View {
+        content.liquidGlass(in: shape, interactive: interactive)
+    }
+}
+
+extension View {
+    func surGlass<S: InsettableShape>(in shape: S, interactive: Bool = false) -> some View {
+        modifier(SurGlassSurfaceModifier(shape: shape, interactive: interactive))
     }
 }
 
@@ -224,8 +256,8 @@ struct SurSectionHeader: View {
 
             if let onAction, let actionTitle {
                 Button(actionTitle, action: onAction)
-                    .buttonStyle(.plain)
-                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(SurPressScaleButtonStyle())
+                    .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(resolvedAccent)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
@@ -273,6 +305,94 @@ struct SurSurfaceCard<Content: View>: View {
     }
 }
 
+// MARK: - Cover Card & List Row
+
+struct SurCoverCard: View {
+    let title: String
+    var subtitle: String? = nil
+    let artworkURL: URL?
+    var artworkData: Data? = nil
+    var size: CGFloat = 156
+    var cornerRadius: CGFloat = SurTokens.Radius.md
+    @State private var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ArtworkView(data: artworkData, artworkURL: artworkURL, cornerRadius: cornerRadius, shadowRadius: isHovered ? 14 : 7)
+                .frame(width: size, height: size)
+                .scaleEffect(isHovered && !reduceMotion ? 1.02 : 1.0)
+                .animation(reduceMotion ? nil : SurTokens.Motion.press, value: isHovered)
+
+            Text(title)
+                .font(SurTokens.TypeScale.rowTitle)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(SurTokens.TypeScale.rowSubtitle)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .frame(width: size, alignment: .leading)
+        .onHover { isHovered = $0 }
+    }
+}
+
+struct SurListRow<Trailing: View>: View {
+    let title: String
+    var subtitle: String? = nil
+    let artworkURL: URL?
+    var artworkData: Data? = nil
+    var isCurrent: Bool = false
+    var isPlaying: Bool = false
+    @ViewBuilder var trailing: () -> Trailing
+
+    @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        HStack(spacing: SurTokens.Spacing.sm) {
+            ZStack {
+                ArtworkView(data: artworkData, artworkURL: artworkURL, cornerRadius: SurTokens.Radius.sm)
+                    .frame(width: 40, height: 40)
+                if isCurrent {
+                    RoundedRectangle(cornerRadius: SurTokens.Radius.sm, style: .continuous)
+                        .fill(.black.opacity(0.42))
+                    SurPlayingBars(isPlaying: isPlaying)
+                }
+            }
+            .frame(width: 40, height: 40)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(SurTokens.TypeScale.rowTitle)
+                    .foregroundStyle(isCurrent ? Color.appleMusicRed : .primary)
+                    .lineLimit(1)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(SurTokens.TypeScale.rowSubtitle)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 8)
+            trailing()
+        }
+        .padding(.horizontal, SurTokens.Spacing.sm)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: SurTokens.Radius.md, style: .continuous)
+                .fill(isHovered ? SurTokens.Colors.surfaceHover(colorScheme) : (isCurrent ? SurTokens.Colors.surfaceSubtle(colorScheme) : .clear))
+        )
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+    }
+}
+
 // MARK: - Pill Chip
 
 struct SurPillChip: View {
@@ -282,6 +402,7 @@ struct SurPillChip: View {
     var accent: Color? = nil
     let action: () -> Void
 
+    @State private var isHovered = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -298,18 +419,18 @@ struct SurPillChip: View {
                         .font(.caption.weight(.semibold))
                 }
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: 12.5, weight: .semibold))
                     .lineLimit(1)
             }
             .foregroundStyle(isSelected ? .white : .primary)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 7)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 6)
             .background {
                 if isSelected {
                     Capsule().fill(resolvedAccent)
                 } else {
                     Capsule()
-                        .fill(SurTokens.Colors.surfaceElevated(colorScheme))
+                        .fill(isHovered ? SurTokens.Colors.surfaceHover(colorScheme) : SurTokens.Colors.surfaceElevated(colorScheme))
                         .overlay(
                             Capsule().strokeBorder(SurTokens.Colors.stroke(colorScheme), lineWidth: 1)
                         )
@@ -317,7 +438,8 @@ struct SurPillChip: View {
             }
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SurPressScaleButtonStyle())
+        .onHover { isHovered = $0 }
         .animation(reduceMotion ? nil : SurTokens.Motion.press, value: isSelected)
     }
 }
@@ -326,12 +448,13 @@ struct SurPillChip: View {
 
 struct SurRoundIconButton: View {
     let systemImage: String
-    var size: CGFloat = 34
-    var iconSize: CGFloat = 14
+    var size: CGFloat = 32
+    var iconSize: CGFloat = 13
     var isActive: Bool = false
     var accent: Color? = nil
     let action: () -> Void
 
+    @State private var isHovered = false
     @Environment(\.colorScheme) private var colorScheme
 
     @MainActor
@@ -350,7 +473,7 @@ struct SurRoundIconButton: View {
                         Circle().fill(resolvedAccent)
                     } else {
                         Circle()
-                            .fill(SurTokens.Colors.surfaceElevated(colorScheme))
+                            .fill(isHovered ? SurTokens.Colors.surfaceHover(colorScheme) : SurTokens.Colors.surfaceElevated(colorScheme))
                             .overlay(
                                 Circle().strokeBorder(SurTokens.Colors.stroke(colorScheme), lineWidth: 1)
                             )
@@ -358,7 +481,8 @@ struct SurRoundIconButton: View {
                 }
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.90))
+        .onHover { isHovered = $0 }
     }
 }
 
@@ -379,12 +503,12 @@ struct SurPlayingBars: View {
                     .frame(
                         width: 3,
                         height: isPlaying && !reduceMotion
-                            ? (phase ? [14, 8, 12][idx] : [6, 15, 9][idx])
-                            : [10, 14, 8][idx]
+                            ? (phase ? [13, 7, 11][idx] : [5, 14, 8][idx])
+                            : [9, 13, 7][idx]
                     )
             }
         }
-        .frame(width: 15, height: 16, alignment: .bottom)
+        .frame(width: 14, height: 15, alignment: .bottom)
         .onAppear {
             guard isPlaying, !reduceMotion else { return }
             withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) {
@@ -420,7 +544,7 @@ struct SurEmptyState: View {
                     .font(.system(size: 30, weight: .semibold))
                     .foregroundStyle(Color.appleMusicRed)
                 Text(title)
-                    .font(.headline.weight(.bold))
+                    .font(SurTokens.TypeScale.cardTitle)
                 Text(message)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
