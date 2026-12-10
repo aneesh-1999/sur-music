@@ -154,8 +154,8 @@ struct ExpandedNowPlayingView: View {
                                         }
                                     }
                                     .frame(width: artSize, height: artSize)
-                                    .scaleEffect(player.isPlaying ? 1.0 : 0.94)
-                                    .animation(.spring(response: 0.45, dampingFraction: 0.78), value: player.isPlaying)
+                                    .scaleEffect((player.isPlaying || reduceMotion) ? 1.0 : 0.94)
+                                    .animation(reduceMotion ? nil : SurTokens.Motion.transition, value: player.isPlaying)
                                 }
 
                                 VStack(spacing: 6) {
@@ -262,15 +262,57 @@ struct ExpandedNowPlayingView: View {
                                         }
                                     } label: {
                                         let isFav = library.tracks.first(where: { $0.id == track.id || (track.videoId != nil && $0.videoId == track.videoId) })?.isFavorite ?? track.isFavorite
-                                        Image(systemName: isFav ? "heart.fill" : "heart")
+                                        Image(systemName: isFav ? "star.fill" : "star")
                                             .font(.system(size: 13, weight: .semibold))
                                             .foregroundStyle(isFav ? Color.appleMusicRed : .white)
                                             .frame(width: 34, height: 34)
                                             .liquidGlass(in: Circle(), interactive: true)
                                             .contentShape(Circle())
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.92))
                                     .help("Favorite")
+
+                                    Menu {
+                                        Button {
+                                            player.playNextInQueue(track)
+                                        } label: {
+                                            Label("Play Next", systemImage: "text.insert")
+                                        }
+                                        Button {
+                                            player.appendToQueue(track)
+                                        } label: {
+                                            Label("Add to Queue", systemImage: "text.append")
+                                        }
+                                        Button {
+                                            showPlaylistPopover.toggle()
+                                        } label: {
+                                            Label("Add to Playlist...", systemImage: "plus.rectangle.on.folder")
+                                        }
+                                        Divider()
+                                        Button {
+                                            onOpenArtist(track)
+                                        } label: {
+                                            Label("Go to Artist", systemImage: "music.mic")
+                                        }
+                                        Button {
+                                            withAnimation(reduceMotion ? nil : SurTokens.Motion.transition) {
+                                                selectedMode = selectedMode == .lyrics ? .artwork : .lyrics
+                                            }
+                                        } label: {
+                                            Label(selectedMode == .lyrics ? "Hide Lyrics" : "Show Lyrics", systemImage: "quote.bubble")
+                                        }
+                                    } label: {
+                                        Image(systemName: "ellipsis")
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                            .frame(width: 34, height: 34)
+                                            .liquidGlass(in: Circle(), interactive: true)
+                                            .contentShape(Circle())
+                                    }
+                                    .menuStyle(.borderlessButton)
+                                    .menuIndicator(.hidden)
+                                    .fixedSize()
+                                    .help("More Options")
                                 }
 
                                 // In Artwork Focus mode, show a sleek single-line "Up Next" glass pill
