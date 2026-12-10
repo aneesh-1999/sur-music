@@ -56,7 +56,7 @@ struct OnlineBrowseView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 28) {
+            LazyVStack(alignment: .leading, spacing: 32) {
                 // Modern Liquid Glass Home Header + Inline Search & Voice Mic
                 HStack(spacing: 16) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -65,7 +65,7 @@ struct OnlineBrowseView: View {
                             .foregroundStyle(Color.appleMusicRed)
                             .tracking(1.0)
                         Text("Home")
-                            .font(.system(size: 32, weight: .bold, design: .rounded))
+                            .font(SurTokens.TypeScale.pageTitle)
                     }
 
                     Spacer(minLength: 16)
@@ -73,7 +73,7 @@ struct OnlineBrowseView: View {
                     // Inline Liquid Glass Search + Microphone Pill
                     LiquidSearchBar(
                         text: $homeQuery,
-                        placeholder: "Search songs, artists, or speak...",
+                        placeholder: "Search songs, artists, albums",
                         fontSize: 13,
                         voiceRecognizer: voiceRecognizer,
                         isSearching: isSearchingHome,
@@ -362,7 +362,49 @@ struct OnlineBrowseView: View {
                                     .padding(.top, 4)
                                 }
 
-                                Spacer()
+                                Spacer(minLength: 20)
+
+                                // Right half: 3-song Up Next / Radio Preview
+                                let radioPreview = Array(heroContext.dropFirst().prefix(3))
+                                if !radioPreview.isEmpty {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Text("UP NEXT IN RADIO")
+                                            .font(SurTokens.TypeScale.badge)
+                                            .tracking(0.9)
+                                            .foregroundStyle(.white.opacity(0.68))
+                                            .padding(.horizontal, 4)
+
+                                        ForEach(radioPreview) { previewTrack in
+                                            Button {
+                                                player.play(track: previewTrack, in: heroContext)
+                                            } label: {
+                                                HStack(spacing: 10) {
+                                                    ArtworkView(data: previewTrack.artworkData, artworkURL: previewTrack.artworkURL, cornerRadius: 7)
+                                                        .frame(width: 36, height: 36)
+                                                    VStack(alignment: .leading, spacing: 1) {
+                                                        Text(previewTrack.title)
+                                                            .font(.system(size: 12.5, weight: .semibold))
+                                                            .foregroundStyle(.white)
+                                                            .lineLimit(1)
+                                                        Text(previewTrack.artist)
+                                                            .font(.system(size: 11))
+                                                            .foregroundStyle(.white.opacity(0.68))
+                                                            .lineLimit(1)
+                                                    }
+                                                    Spacer(minLength: 4)
+                                                    Image(systemName: "play.fill")
+                                                        .font(.system(size: 10))
+                                                        .foregroundStyle(.white.opacity(0.75))
+                                                }
+                                                .padding(.horizontal, 10)
+                                                .padding(.vertical, 6)
+                                                .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                            }
+                                            .buttonStyle(SurPressScaleButtonStyle())
+                                        }
+                                    }
+                                    .frame(width: 260)
+                                }
                             }
                             .padding(24)
                         }
@@ -859,105 +901,48 @@ struct OnlineBrowseView: View {
     @ViewBuilder
     private func homeStatsStrip() -> some View {
         let totalPlays = library.tracks.reduce(0) { $0 + $1.playCount }
-        HStack(spacing: 12) {
-            statPill(
-                icon: "headphones",
-                accent: Color.appleMusicRed,
-                value: "\(max(totalPlays, library.recentlyPlayed.count))",
-                label: "Plays",
-                action: { onOpenHistory?() }
-            )
-            statPill(
-                icon: "music.note",
-                accent: .blue,
-                value: "\(library.tracks.count)",
-                label: "Saved"
-            )
-            statPill(
-                icon: "person.2.fill",
-                accent: .purple,
-                value: "\(library.followedArtists.count)",
-                label: "Following"
-            )
-            statPill(
-                icon: "music.note.list",
-                accent: .pink,
-                value: "\(library.playlists.count)",
-                label: "Playlists"
-            )
+        HStack(spacing: 14) {
+            Button {
+                onOpenHistory?()
+            } label: {
+                Label("\(max(totalPlays, library.recentlyPlayed.count)) Plays", systemImage: "headphones")
+            }
+            .buttonStyle(.plain)
+
+            Text("·").foregroundStyle(.tertiary)
+            Label("\(library.tracks.count) Saved", systemImage: "music.note")
+            Text("·").foregroundStyle(.tertiary)
+            Label("\(library.followedArtists.count) Following", systemImage: "person.2.fill")
+            Text("·").foregroundStyle(.tertiary)
+            Label("\(library.playlists.count) Playlists", systemImage: "music.note.list")
             Spacer()
         }
-    }
-
-    private func statPill(icon: String, accent: Color, value: String, label: String, action: (() -> Void)? = nil) -> some View {
-        let content = HStack(spacing: 9) {
-            Image(systemName: icon)
-                .font(.system(size: 11.5, weight: .bold))
-                .foregroundStyle(accent)
-                .frame(width: 26, height: 26)
-                .background(accent.opacity(0.18), in: Circle())
-            VStack(alignment: .leading, spacing: 0) {
-                Text(value)
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                Text(label)
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.leading, 8)
-        .padding(.trailing, 14)
-        .padding(.vertical, 7)
-        .liquidGlass(in: Capsule(), interactive: action != nil)
-        .shadow(color: .black.opacity(0.10), radius: 8, y: 3)
-
-        return Group {
-            if let action {
-                Button(action: action) { content }
-                    .buttonStyle(.plain)
-            } else {
-                content
-            }
-        }
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(.secondary)
     }
 
     @ViewBuilder
     private func jumpBackInSection() -> some View {
         if !library.recentlyPlayed.isEmpty {
-            let recent = Array(library.recentlyPlayed.prefix(10))
+            let recent = Array(library.recentlyPlayed.prefix(12))
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    HomeSectionHeader(
-                        title: "Jump Back In",
-                        subtitle: "Pick up where you left off"
-                    )
-                    Spacer()
-                    if let onOpenHistory {
-                        Button {
-                            onOpenHistory()
-                        } label: {
-                            Text("See All")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.primary)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 5)
-                                .liquidGlass(in: Capsule(), interactive: true)
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+                SurSectionHeader(
+                    title: "Jump Back In",
+                    subtitle: "Pick up where you left off",
+                    actionTitle: onOpenHistory != nil ? "See All" : nil,
+                    onAction: onOpenHistory
+                )
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 16) {
-                        ForEach(recent) { track in
-                            EditorialPickCard(
-                                track: track,
-                                contextTracks: recent,
-                                badgeText: "RECENT",
-                                player: player,
-                                library: library
-                            )
-                        }
+                SurHorizontalShelf(itemCount: recent.count, spacing: 14) {
+                    ForEach(Array(recent.enumerated()), id: \.element.id) { idx, track in
+                        EditorialPickCard(
+                            track: track,
+                            contextTracks: recent,
+                            badgeText: nil,
+                            player: player,
+                            library: library
+                        )
+                        .id(idx)
                     }
                 }
             }
@@ -1223,11 +1208,12 @@ private struct PersonalizedMixCard: View {
 struct EditorialPickCard: View {
     let track: Track
     let contextTracks: [Track]
-    var badgeText: String = "SUR MUSIC PICK"
+    var badgeText: String? = nil
     @Bindable var player: AudioPlayerEngine
     @Bindable var library: MusicLibraryStore
 
     @State private var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isCurrent: Bool {
         player.currentTrack?.videoId != nil && player.currentTrack?.videoId == track.videoId
@@ -1240,21 +1226,23 @@ struct EditorialPickCard: View {
                     player.play(track: track, in: contextTracks)
                 } label: {
                     ZStack(alignment: .topLeading) {
-                        ArtworkView(data: track.artworkData, artworkURL: track.artworkURL, cornerRadius: 14, shadowRadius: 8)
-                            .frame(width: 176, height: 176)
+                        ArtworkView(data: track.artworkData, artworkURL: track.artworkURL, cornerRadius: SurTokens.Radius.md, shadowRadius: 8)
+                            .frame(width: 152, height: 152)
 
-                        Text(badgeText)
-                            .font(.system(size: 8.5, weight: .heavy))
-                            .foregroundStyle(.white)
-                            .tracking(0.8)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3.5)
-                            .background(.ultraThinMaterial, in: Capsule())
-                            .overlay(Capsule().stroke(.white.opacity(0.25), lineWidth: 0.6))
-                            .padding(10)
+                        if let badgeText, !badgeText.isEmpty {
+                            Text(badgeText)
+                                .font(.system(size: 8.5, weight: .heavy))
+                                .foregroundStyle(.white)
+                                .tracking(0.8)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3.5)
+                                .background(.ultraThinMaterial, in: Capsule())
+                                .overlay(Capsule().stroke(.white.opacity(0.25), lineWidth: 0.6))
+                                .padding(10)
+                        }
                     }
-                    .frame(width: 176, height: 176)
-                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .frame(width: 152, height: 152)
+                    .contentShape(RoundedRectangle(cornerRadius: SurTokens.Radius.md, style: .continuous))
                 }
                 .buttonStyle(.plain)
 
@@ -1265,34 +1253,34 @@ struct EditorialPickCard: View {
                         player.play(track: track, in: contextTracks)
                     }
                 } label: {
-                    Image(systemName: (isCurrent && player.isPlaying) ? "pause.fill" : "play.fill")
+                    Image(systemName: (isCurrent && player.showsPauseIcon) ? "pause.fill" : "play.fill")
                         .font(.system(size: 12.5, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 34, height: 34)
                         .liquidGlass(in: Circle(), interactive: true)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SurPressScaleButtonStyle(pressedScale: 0.90))
                 .padding(8)
-                .opacity((isHovered || isCurrent) ? 1 : 0.88)
+                .opacity((isHovered || isCurrent) ? 1 : 0)
             }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.title)
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(SurTokens.TypeScale.rowTitle)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                 Text(track.artist)
-                    .font(.system(size: 12))
+                    .font(SurTokens.TypeScale.rowSubtitle)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            .frame(width: 176, alignment: .leading)
+            .frame(width: 152, alignment: .leading)
         }
         .padding(10)
-        .liquidGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: isHovered)
-        .shadow(color: .black.opacity(isHovered ? 0.22 : 0.10), radius: isHovered ? 14 : 8, y: isHovered ? 6 : 3)
-        .scaleEffect(isHovered ? 1.02 : 1.0)
-        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: isHovered)
+        .liquidGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous), interactive: isHovered)
+        .shadow(color: .black.opacity(isHovered ? 0.20 : 0.08), radius: isHovered ? 14 : 8, y: isHovered ? 6 : 3)
+        .scaleEffect((isHovered && !reduceMotion) ? 1.02 : 1.0)
+        .animation(reduceMotion ? nil : SurTokens.Motion.press, value: isHovered)
         .onHover { isHovered = $0 }
         .contextMenu {
             OnlineTrackContextMenu(track: track, contextTracks: contextTracks, player: player, library: library)
