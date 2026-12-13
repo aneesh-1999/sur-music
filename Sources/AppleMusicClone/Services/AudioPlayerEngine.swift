@@ -1121,23 +1121,47 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
         }
     }
 
+    private var automixLowEnergyTicks: Int = 0
+
     private func checkCrossfadeTrigger(currentTime secs: TimeInterval) {
-        let fadeDuration = AppPreferences.shared.crossfadeSeconds
+        let automix = AppPreferences.shared.automixEnabled
+        let configuredFade = AppPreferences.shared.crossfadeSeconds
+        let fadeDuration = automix ? max(configuredFade, 5.0) : configuredFade
         guard fadeDuration > 0,
               !isCrossfadeTriggeredForCurrentTrack,
               isPlaying,
               repeatMode != .one,
               !stopAfterCurrentTrack,
               duration > fadeDuration + 5.0,
-              secs >= duration - fadeDuration,
               !upNext.isEmpty
-        else { return }
+        else {
+            automixLowEnergyTicks = 0
+            return
+        }
 
+        let remaining = duration - secs
+        var shouldTrigger = remaining <= fadeDuration
+
+        // Smart Automix: detect natural outro fade-out in the last 14s and blend early
+        if !shouldTrigger && automix && remaining <= 14.0 && remaining > 1.5 {
+            let peak = EqualizerEngine.shared.sharedDSP.lastPeakAmplitude
+            if peak > 0.0005 && peak < 0.075 {
+                automixLowEnergyTicks += 1
+                if automixLowEnergyTicks >= 3 {
+                    shouldTrigger = true
+                }
+            } else {
+                automixLowEnergyTicks = 0
+            }
+        }
+
+        guard shouldTrigger else { return }
+        automixLowEnergyTicks = 0
         isCrossfadeTriggeredForCurrentTrack = true
-        beginCrossfadeToNextTrack(fadeDuration: fadeDuration)
+        beginCrossfadeToNextTrack(fadeDuration: min(fadeDuration, max(2.0, remaining)), smartAutomix: automix)
     }
 
-    private func beginCrossfadeToNextTrack(fadeDuration: TimeInterval) {
+    private func beginCrossfadeToNextTrack(fadeDuration: TimeInterval, smartAutomix: Bool = false) {
         cleanupOutgoingPlayers()
 
         // Detach observers from current player and move it to outgoing slot
@@ -1176,15 +1200,27 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
 
         crossfadeTask = Task { @MainActor [weak self] in
             let stepNs: UInt64 = 33_000_000 // ~30 fps smooth ramp
-            let start = Date()
+            var fadeStart: Date?
             while !Task.isCancelled {
-                let elapsed = Date().timeIntervalSince(start)
-                let progress = min(1.0, max(0.0, elapsed / fadeDuration))
+                guard let self else { return }
+                // Wait until incoming stream finishes resolving/buffering before ramping incoming volume
+                if fadeStart == nil {
+                    if self.isLoadingStream && self.avPlayer == nil && self.audioPlayer == nil {
+                        try? await Task.sleep(nanoseconds: stepNs)
+                        continue
+                    }
+                    fadeStart = Date()
+                }
+                let elapsed = Date().timeIntervalSince(fadeStart ?? Date())
+                let rawProgress = min(1.0, max(0.0, elapsed / fadeDuration))
+                // Smart Automix uses an S-curve so transitions feel seamless
+                let progress = smartAutomix
+                    ? (rawProgress * rawProgress * (3.0 - 2.0 * rawProgress))
+                    : rawProgress
                 let angle = Float(progress * (.pi / 2.0))
                 let outGain = cos(angle)
                 let inGain = sin(angle)
 
-                guard let self else { return }
                 self.outgoingAVPlayer?.volume = outStartVolume * outGain
                 self.outgoingAudioPlayer?.volume = outStartVolume * outGain
                 self.incomingFadeMultiplier = inGain
@@ -1192,7 +1228,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                 self.avPlayer?.volume = activeVol
                 self.audioPlayer?.volume = activeVol
 
-                if progress >= 1.0 {
+                if rawProgress >= 1.0 {
                     break
                 }
                 try? await Task.sleep(nanoseconds: stepNs)

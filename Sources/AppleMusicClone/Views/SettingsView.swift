@@ -543,6 +543,20 @@ struct SettingsView: View {
                                 }
                             }
                         }
+
+                        Divider().opacity(0.4)
+
+                        Toggle(isOn: $preferences.automixEnabled) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Smart Automix")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text("Monitor outro energy and blend smoothly with an S-curve dual-player transition")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .toggleStyle(.switch)
+                        .tint(Color.appleMusicRed)
                     }
                 }
 
