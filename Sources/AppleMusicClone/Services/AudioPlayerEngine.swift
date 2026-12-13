@@ -893,6 +893,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                     self.currentTime = resumeAt
                 }
                 self.isLoadingStream = false
+                self.consecutiveStreamFailures = 0
                 PlaybackDiagnosticsStore.shared.clearBanner()
                 if self.wantsToPlay {
                     player.playImmediately(atRate: self.playbackRate)
@@ -929,12 +930,32 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                     detail: error.localizedDescription
                 )
                 self.onPlaybackError?("Could not stream \"\(track.title)\": \(error.localizedDescription)")
+
+                // Auto-skip to the next queue item if available (capped at 3 consecutive failures)
+                self.consecutiveStreamFailures += 1
+                let hasNextInQueue = self.currentIndex + 1 < self.queue.count
+                if hasNextInQueue && self.consecutiveStreamFailures < 3 {
+                    let failedTrackId = track.id
+                    let failedGen = gen
+                    Task { @MainActor [weak self] in
+                        try? await Task.sleep(nanoseconds: 1_800_000_000)
+                        guard let self,
+                              self.loadGeneration == failedGen,
+                              self.currentTrack?.id == failedTrackId,
+                              !self.isPlaying,
+                              !self.isLoadingStream else { return }
+                        self.playNext()
+                    }
+                }
             }
         }
     }
 
+    private var consecutiveStreamFailures: Int = 0
+
     func retryCurrentTrack() {
         guard let track = currentTrack else { return }
+        consecutiveStreamFailures = 0
         PlaybackDiagnosticsStore.shared.clearBanner()
         startPlayback(of: track)
     }
