@@ -841,29 +841,14 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
             do {
                 let preferSaavn = AppPreferences.shared.jiosaavnEnabled
                 let resolveStart = CFAbsoluteTimeGetCurrent()
-                let resolved: (url: URL, headers: [String: String])
-                do {
-                    resolved = try await LastWaveOnlineService.shared.resolveStream(
-                        videoId: videoId,
-                        title: track.title,
-                        artist: track.artist,
-                        album: track.album,
-                        duration: track.duration,
-                        preferJioSaavn: preferSaavn
-                    )
-                } catch {
-                    // Brief automatic retry if initial network/visitorData handshake hiccupped
-                    try? await Task.sleep(nanoseconds: 250_000_000)
-                    guard !Task.isCancelled else { return }
-                    resolved = try await LastWaveOnlineService.shared.resolveStream(
-                        videoId: videoId,
-                        title: track.title,
-                        artist: track.artist,
-                        album: track.album,
-                        duration: track.duration,
-                        preferJioSaavn: preferSaavn
-                    )
-                }
+                let resolved = try await LastWaveOnlineService.shared.resolveStream(
+                    videoId: videoId,
+                    title: track.title,
+                    artist: track.artist,
+                    album: track.album,
+                    duration: track.duration,
+                    preferJioSaavn: preferSaavn
+                )
                 let resolveMs = Int((CFAbsoluteTimeGetCurrent() - resolveStart) * 1000)
                 guard !Task.isCancelled, let self, self.loadGeneration == gen, self.currentTrack?.id == track.id else { return }
 
