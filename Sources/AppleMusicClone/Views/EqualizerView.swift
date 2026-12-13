@@ -1,26 +1,34 @@
 import SwiftUI
 
-/// Modern Liquid Glass 10-Band Parametric Equalizer + Headphone AutoEQ panel.
+/// Modern Liquid Glass 15-Band Parametric Equalizer + Headphone AutoEQ panel.
 struct EqualizerView: View {
     @Bindable var eq: EqualizerEngine = .shared
     var compact: Bool = false
 
     @State private var selectedCategory: EQPreset.Category = .sound
+    @State private var showImportSheet = false
+    @State private var importName = ""
+    @State private var importText = ""
+    @State private var importError: String?
 
     private var activePresets: [EQPreset] {
-        selectedCategory == .sound ? EqualizerEngine.soundPresets : EqualizerEngine.headphonePresets
+        switch selectedCategory {
+        case .sound: return EqualizerEngine.soundPresets
+        case .headphone: return EqualizerEngine.headphonePresets
+        case .imported: return eq.customPresets
+        }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            // Header: Title + Reset + Enable Toggle
+            // Header: Title + Import + Reset + Enable Toggle
             HStack(spacing: 10) {
                 Image(systemName: "slider.vertical.3")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Color.appleMusicRed)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("10-Band Equalizer")
+                    Text("15-Band Equalizer")
                         .font(.system(size: compact ? 14 : 16, weight: .bold))
                     Text(eq.isEnabled ? currentPresetLabel : "Bypassed (Flat)")
                         .font(.caption2)
@@ -28,6 +36,14 @@ struct EqualizerView: View {
                 }
 
                 Spacer()
+
+                Button("Import") {
+                    importError = nil
+                    showImportSheet = true
+                }
+                .buttonStyle(.link)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color.appleMusicRed)
 
                 Button("Reset") {
                     withAnimation(.easeOut(duration: 0.18)) {
@@ -44,9 +60,9 @@ struct EqualizerView: View {
                     .tint(Color.appleMusicRed)
             }
 
-            // 10-Band Vertical Slider Rack
-            HStack(spacing: compact ? 6 : 12) {
-                ForEach(0..<10, id: \.self) { index in
+            // 15-Band Vertical Slider Rack
+            HStack(spacing: compact ? 3 : 6) {
+                ForEach(0..<EqualizerEngine.bandCount, id: \.self) { index in
                     EqualizerBandColumn(
                         label: EqualizerEngine.frequencyLabels[index],
                         gain: Binding(
@@ -58,16 +74,16 @@ struct EqualizerView: View {
                     )
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 8)
             .padding(.vertical, 12)
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(.primary.opacity(0.05))
             )
 
-            // Category Switcher (Sound Presets | Headphone AutoEQ)
+            // Category Switcher (Sound Presets | Headphone AutoEQ | Imported)
             HStack(spacing: 6) {
-                ForEach([EQPreset.Category.sound, EQPreset.Category.headphone], id: \.self) { cat in
+                ForEach([EQPreset.Category.sound, EQPreset.Category.headphone, EQPreset.Category.imported], id: \.self) { cat in
                     let active = selectedCategory == cat
                     Button {
                         withAnimation(.easeOut(duration: 0.15)) {
@@ -75,9 +91,9 @@ struct EqualizerView: View {
                         }
                     } label: {
                         HStack(spacing: 5) {
-                            Image(systemName: cat == .sound ? "waveform" : "headphones")
+                            Image(systemName: cat == .sound ? "waveform" : (cat == .headphone ? "headphones" : "square.and.arrow.down"))
                                 .font(.system(size: 10.5, weight: .semibold))
-                            Text(cat.rawValue)
+                            Text(cat == .imported ? "Imported (\(eq.customPresets.count))" : cat.rawValue)
                                 .font(.system(size: 11.5, weight: .semibold))
                         }
                         .foregroundStyle(active ? .white : .primary)
@@ -94,45 +110,99 @@ struct EqualizerView: View {
             }
 
             // Preset Pills Grid
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: compact ? 112 : 140), spacing: 8)],
-                spacing: 8
-            ) {
-                ForEach(activePresets) { preset in
-                    let isSelected = eq.selectedPresetID == preset.id
-                    Button {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                            eq.applyPreset(preset)
-                        }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(preset.name)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(isSelected ? .white : .primary)
-                                .lineLimit(1)
-                            if !compact {
-                                Text(preset.subtitle)
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(isSelected ? .white.opacity(0.82) : .secondary)
+            if selectedCategory == .imported && activePresets.isEmpty {
+                Text("No imported presets yet. Click Import to paste an AutoEQ GraphicEQ, EqualizerAPO, or JSON preset.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 8)
+            } else {
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: compact ? 112 : 140), spacing: 8)],
+                    spacing: 8
+                ) {
+                    ForEach(activePresets) { preset in
+                        let isSelected = eq.selectedPresetID == preset.id
+                        Button {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                                eq.applyPreset(preset)
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(preset.name)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(isSelected ? .white : .primary)
                                     .lineLimit(1)
+                                if !compact {
+                                    Text(preset.subtitle)
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(isSelected ? .white.opacity(0.82) : .secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(isSelected ? Color.appleMusicRed : Color.primary.opacity(0.06))
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            if preset.category == .imported {
+                                Button("Delete Preset", role: .destructive) {
+                                    eq.deleteCustomPreset(id: preset.id)
+                                }
                             }
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(isSelected ? Color.appleMusicRed : Color.primary.opacity(0.06))
-                        )
                     }
-                    .buttonStyle(.plain)
                 }
             }
+        }
+        .sheet(isPresented: $showImportSheet) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Import EQ / AutoEQ Preset")
+                    .font(.headline)
+                Text("Paste an AutoEQ GraphicEQ line, EqualizerAPO filter list, JSON preset, or 15 gain values (-12 to +12 dB).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField("Preset Name (optional)", text: $importName)
+                    .textFieldStyle(.roundedBorder)
+                TextEditor(text: $importText)
+                    .font(.system(.caption, design: .monospaced))
+                    .frame(minHeight: 140)
+                    .padding(6)
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                if let importError {
+                    Text(importError)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+                HStack {
+                    Spacer()
+                    Button("Cancel") { showImportSheet = false }
+                    Button("Import") {
+                        if eq.importPreset(from: importText, customName: importName) != nil {
+                            importName = ""
+                            importText = ""
+                            selectedCategory = .imported
+                            showImportSheet = false
+                        } else {
+                            importError = "Could not parse preset. Try AutoEQ GraphicEQ, EqualizerAPO, JSON, or 15 numbers."
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color.appleMusicRed)
+                }
+            }
+            .padding(20)
+            .frame(width: 440)
         }
     }
 
     private var currentPresetLabel: String {
-        if let found = (EqualizerEngine.soundPresets + EqualizerEngine.headphonePresets).first(where: { $0.id == eq.selectedPresetID }) {
+        let all = EqualizerEngine.soundPresets + EqualizerEngine.headphonePresets + eq.customPresets
+        if let found = all.first(where: { $0.id == eq.selectedPresetID }) {
             return found.name
         }
         return "Custom"
