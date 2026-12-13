@@ -933,7 +933,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
 
                 // Auto-skip to the next queue item if available (capped at 3 consecutive failures)
                 self.consecutiveStreamFailures += 1
-                let hasNextInQueue = self.currentIndex + 1 < self.queue.count
+                let hasNextInQueue = !self.upNext.isEmpty
                 if hasNextInQueue && self.consecutiveStreamFailures < 3 {
                     let failedTrackId = track.id
                     let failedGen = gen
