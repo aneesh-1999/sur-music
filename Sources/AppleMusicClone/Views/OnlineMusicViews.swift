@@ -1441,6 +1441,9 @@ struct OnlineSearchView: View {
         case top = "Top Results"
         case artists = "Artists"
         case songs = "Songs"
+        case albums = "Albums"
+        case videos = "Videos"
+        case playlists = "Playlists"
     }
 
     @Bindable var player: AudioPlayerEngine
@@ -1451,6 +1454,9 @@ struct OnlineSearchView: View {
     @State private var searchFocusID: Int = 0
     @State private var artists: [LastWaveOnlineService.OnlineArtist] = []
     @State private var results: [Track] = []
+    @State private var albums: [LastWaveOnlineService.OnlineAlbum] = []
+    @State private var videos: [Track] = []
+    @State private var playlists: [LastWaveOnlineService.OnlinePlaylist] = []
     @State private var scope: SearchScope = .top
     @State private var isSearching = false
     @State private var errorMessage: String?
@@ -1707,6 +1713,105 @@ struct OnlineSearchView: View {
                                     .padding(.horizontal, 16)
                                 }
                             }
+
+                            // Albums
+                            if !albums.isEmpty && (scope == .top || scope == .albums) {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text("Albums")
+                                        .font(.title3.bold())
+                                        .padding(.horizontal, 24)
+
+                                    ScrollView(.horizontal, showsIndicators: false) {
+                                        HStack(spacing: 14) {
+                                            ForEach(albums) { album in
+                                                Button {
+                                                    Task {
+                                                        let tracks = await LastWaveOnlineService.shared.fetchAlbumTracks(album: album, artistName: album.subtitle)
+                                                        if let first = tracks.first {
+                                                            player.play(track: first, in: tracks)
+                                                        }
+                                                    }
+                                                } label: {
+                                                    VStack(alignment: .leading, spacing: 6) {
+                                                        ArtworkView(data: nil, artworkURL: album.artworkURL, cornerRadius: 12, shadowRadius: 6)
+                                                            .frame(width: 140, height: 140)
+                                                        Text(album.title)
+                                                            .font(.system(size: 13, weight: .semibold))
+                                                            .lineLimit(1)
+                                                        Text(album.subtitle)
+                                                            .font(.caption)
+                                                            .foregroundStyle(.secondary)
+                                                            .lineLimit(1)
+                                                    }
+                                                    .frame(width: 140, alignment: .leading)
+                                                }
+                                                .buttonStyle(.plain)
+                                            }
+                                        }
+                                        .padding(.horizontal, 24)
+                                    }
+                                }
+                            }
+
+                            // Videos
+                            if !videos.isEmpty && (scope == .top || scope == .videos) {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text("Videos")
+                                        .font(.title3.bold())
+                                        .padding(.horizontal, 24)
+
+                                    LazyVStack(spacing: 2) {
+                                        ForEach(videos) { track in
+                                            OnlineTrackRow(
+                                                track: track,
+                                                contextTracks: videos,
+                                                player: player,
+                                                library: library
+                                            )
+                                        }
+                                    }
+                                    .padding(.horizontal, 16)
+                                }
+                            }
+
+                            // Playlists
+                            if !playlists.isEmpty && (scope == .top || scope == .playlists) {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text("Playlists")
+                                        .font(.title3.bold())
+                                        .padding(.horizontal, 24)
+
+                                    ScrollView(.horizontal, showsIndicators: false) {
+                                        HStack(spacing: 14) {
+                                            ForEach(playlists) { pl in
+                                                Button {
+                                                    Task {
+                                                        let tracks = await LastWaveOnlineService.shared.fetchPlaylistTracks(playlistId: pl.id)
+                                                        if let first = tracks.first {
+                                                            player.play(track: first, in: tracks)
+                                                        }
+                                                    }
+                                                } label: {
+                                                    VStack(alignment: .leading, spacing: 6) {
+                                                        ArtworkView(data: nil, artworkURL: pl.artworkURL, cornerRadius: 12, shadowRadius: 6)
+                                                            .frame(width: 140, height: 140)
+                                                        Text(pl.title)
+                                                            .font(.system(size: 13, weight: .semibold))
+                                                            .lineLimit(1)
+                                                        Text(pl.subtitle)
+                                                            .font(.caption)
+                                                            .foregroundStyle(.secondary)
+                                                            .lineLimit(1)
+                                                    }
+                                                    .frame(width: 140, alignment: .leading)
+                                                }
+                                                .buttonStyle(.plain)
+                                            }
+                                        }
+                                        .padding(.horizontal, 24)
+                                    }
+                                }
+                            }
                         }
                         .padding(.bottom, 24)
                     }
@@ -1889,10 +1994,19 @@ struct OnlineSearchView: View {
         isSearching = true
         errorMessage = nil
         do {
-            let unified = try await LastWaveOnlineService.shared.searchAll(query: trimmed)
+            async let unifiedTask = LastWaveOnlineService.shared.searchAll(query: trimmed)
+            async let albumsTask = LastWaveOnlineService.shared.searchAlbums(query: trimmed, limit: 10)
+            async let videosTask = LastWaveOnlineService.shared.searchVideos(query: trimmed, limit: 12)
+            async let playlistsTask = LastWaveOnlineService.shared.searchPlaylists(query: trimmed, limit: 10)
+
+            let unified = try await unifiedTask
+            let (fetchedAlbums, fetchedVideos, fetchedPlaylists) = await (albumsTask, videosTask, playlistsTask)
             guard !Task.isCancelled, requestID == searchRequestID else { return }
             artists = unified.artists
             results = unified.songs
+            albums = fetchedAlbums
+            videos = fetchedVideos
+            playlists = fetchedPlaylists
             library.lastSearchQuery = query
             library.lastSearchArtists = unified.artists
             library.lastSearchSongs = unified.songs
