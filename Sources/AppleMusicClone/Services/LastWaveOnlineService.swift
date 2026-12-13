@@ -1342,6 +1342,12 @@ actor LastWaveOnlineService {
         }
     }
 
+    private var streamLoudnessDb: [String: Double] = [:]
+
+    func loudnessDb(for videoId: String) -> Double? {
+        streamLoudnessDb[videoId]
+    }
+
     private var lastAttemptLog: [String: [StreamAttemptEntry]] = [:]
 
     private static func classifyError(_ error: Error) -> PlaybackFailureKind {
@@ -1721,6 +1727,11 @@ actor LastWaveOnlineService {
         client: PlayerClient
     ) async throws -> (url: URL, headers: [String: String], expiresIn: Double) {
         let root = try await requestPlayer(videoId: videoId, client: client)
+        if let playerConfig = root["playerConfig"] as? [String: Any],
+           let audioConfig = playerConfig["audioConfig"] as? [String: Any],
+           let db = (audioConfig["loudnessDb"] as? NSNumber)?.doubleValue ?? (audioConfig["perceptualLoudnessDb"] as? NSNumber)?.doubleValue {
+            streamLoudnessDb[videoId] = db
+        }
         let status = root["playabilityStatus"] as? [String: Any]
         let state = status?["status"] as? String
 
@@ -2114,6 +2125,11 @@ actor LastWaveOnlineService {
 
     private func fetchVideoCandidate(videoId: String, client: PlayerClient) async throws -> VideoStreamBundle {
         let root = try await requestPlayer(videoId: videoId, client: client)
+        if let playerConfig = root["playerConfig"] as? [String: Any],
+           let audioConfig = playerConfig["audioConfig"] as? [String: Any],
+           let db = (audioConfig["loudnessDb"] as? NSNumber)?.doubleValue ?? (audioConfig["perceptualLoudnessDb"] as? NSNumber)?.doubleValue {
+            streamLoudnessDb[videoId] = db
+        }
         let status = root["playabilityStatus"] as? [String: Any]
         guard (status?["status"] as? String) == "OK",
               let streamingData = root["streamingData"] as? [String: Any] else {

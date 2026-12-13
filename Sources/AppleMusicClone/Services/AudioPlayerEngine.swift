@@ -254,9 +254,24 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
     private var isSeeking = false
     private var isCrossfadeTriggeredForCurrentTrack: Bool = false
     private var incomingFadeMultiplier: Float = 1.0
+    private var currentLoudnessMultiplier: Float = 1.0
 
     private var targetPlayerVolume: Float {
-        isMuted ? 0 : (systemAudio.isSupported ? 1.0 : volume)
+        let base: Float = isMuted ? 0 : (systemAudio.isSupported ? 1.0 : volume)
+        return base * currentLoudnessMultiplier
+    }
+
+    private func applyLoudnessNormalization(forVideoId videoId: String?) async {
+        guard AppPreferences.shared.normalizeVolume,
+              let videoId,
+              let db = await LastWaveOnlineService.shared.loudnessDb(for: videoId) else {
+            currentLoudnessMultiplier = 1.0
+            return
+        }
+        let linear = Float(pow(10.0, -db / 20.0))
+        currentLoudnessMultiplier = min(max(linear, 0.35), 1.25)
+        let vol = targetPlayerVolume * incomingFadeMultiplier
+        avPlayer?.volume = vol
     }
 
     private var isScrubbing: Bool = false
@@ -807,6 +822,9 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
             player.automaticallyWaitsToMinimizeStalling = false
 
             self.avPlayer = player
+            Task { [weak self] in
+                await self?.applyLoudnessNormalization(forVideoId: videoId)
+            }
             self.attachAVPlayerObservers(to: player, item: preloaded.item)
             let resumeAt = self.consumePendingResumeTime(for: track)
             if resumeAt > 1.0 {
@@ -864,6 +882,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                 let mixMs = Int((CFAbsoluteTimeGetCurrent() - mixStart) * 1000)
                 print("[SurMusic Timing] track=\"\(track.title)\" resolveStream=\(resolveMs)ms makeAudioMix=\(mixMs)ms quality=\(self.qualityLabel(for: resolved.url, track: track, localURL: nil))")
                 let player = AVPlayer(playerItem: item)
+                await self.applyLoudnessNormalization(forVideoId: videoId)
                 player.volume = self.targetPlayerVolume * self.incomingFadeMultiplier
                 player.automaticallyWaitsToMinimizeStalling = false
 
