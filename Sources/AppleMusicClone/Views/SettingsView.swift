@@ -14,6 +14,7 @@ struct SettingsView: View {
     @State private var updater = AppUpdaterService.shared
     @State private var accountSync = AccountSyncService.shared
     @State private var loginProvider: AccountSyncService.Provider?
+    @State private var audioOutput = CoreAudioOutputManager.shared
     @State private var ambientPalette: SurArtworkPalette = .fallback
     @State private var searchQuery = ""
 
@@ -584,7 +585,64 @@ struct SettingsView: View {
 
                 // 2. Equalizer & Headphone AutoEQ
                 SettingsCard(title: "Equalizer & Headphone AutoEQ", icon: "slider.vertical.3") {
-                    EqualizerView(compact: false)
+                    VStack(alignment: .leading, spacing: 18) {
+                        EqualizerView(compact: false)
+
+                        Divider().opacity(0.4)
+
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Output Device & Sample Rate (CoreAudio)")
+                                        .font(.system(size: 14, weight: .semibold))
+                                    Text("Select hardware DAC output and nominal sample rate for near bit-perfect playback")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("Refresh") {
+                                    audioOutput.refresh()
+                                }
+                                .buttonStyle(.link)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Color.appleMusicRed)
+                            }
+
+                            if !audioOutput.devices.isEmpty {
+                                HStack(spacing: 12) {
+                                    Picker("Output Device", selection: Binding(
+                                        get: { audioOutput.defaultDeviceID },
+                                        set: { audioOutput.selectOutputDevice($0) }
+                                    )) {
+                                        ForEach(audioOutput.devices) { dev in
+                                            Text(dev.name).tag(dev.id)
+                                        }
+                                    }
+                                    .labelsHidden()
+                                    .frame(maxWidth: 280)
+
+                                    if let active = audioOutput.currentDevice {
+                                        Picker("Sample Rate", selection: Binding(
+                                            get: { active.currentSampleRate },
+                                            set: { audioOutput.setSampleRate($0, for: active.id) }
+                                        )) {
+                                            ForEach(active.supportedSampleRates, id: \.self) { rate in
+                                                Text(audioOutput.formatRate(rate)).tag(rate)
+                                            }
+                                        }
+                                        .labelsHidden()
+                                        .frame(width: 120)
+                                    }
+                                }
+                            }
+
+                            if let msg = audioOutput.statusMessage {
+                                Text(msg)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
                 }
 
                 // 3. Lyrics
