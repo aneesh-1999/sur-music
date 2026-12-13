@@ -906,8 +906,17 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                 self.onTrackPlayed?(track)
 
                 if let loadedDuration = try? await asset.load(.duration) {
-                    let secs = CMTimeGetSeconds(loadedDuration)
-                    if secs.isFinite && secs > 0, self.loadGeneration == gen, self.currentTrack?.id == track.id {
+                    var secs = CMTimeGetSeconds(loadedDuration)
+                    if let audioTrack = try? await asset.loadTracks(withMediaType: .audio).first,
+                       let timeRange = try? await audioTrack.load(.timeRange) {
+                        let trackSecs = CMTimeGetSeconds(timeRange.duration)
+                        if trackSecs.isFinite && trackSecs > 10 && abs(trackSecs - track.duration) < abs(secs - track.duration) {
+                            secs = trackSecs
+                        }
+                    }
+                    // Guard against container/SBR 2x duration bugs (e.g. 4:30 song reporting 9:00)
+                    let isSuspiciouslyLong = track.duration > 30 && secs > track.duration * 1.35
+                    if secs.isFinite && secs > 0, !isSuspiciouslyLong, self.loadGeneration == gen, self.currentTrack?.id == track.id {
                         self.duration = secs
                         self.updateNowPlayingInfo()
                     }
@@ -1065,19 +1074,36 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
     }
 
     private var consecutiveSilenceTicks: Int = 0
+    private var consecutiveTrailingSilenceTicks: Int = 0
     private var lastSkipSilenceJumpDate: Date = .distantPast
 
     private func checkSkipSilence(currentTime secs: TimeInterval) {
-        guard AppPreferences.shared.skipSilenceEnabled,
-              isPlaying,
-              avPlayer != nil,
-              duration > 15
-        else {
+        guard isPlaying, avPlayer != nil, duration > 15 else {
             consecutiveSilenceTicks = 0
+            consecutiveTrailingSilenceTicks = 0
             return
         }
 
         let peak = EqualizerEngine.shared.sharedDSP.lastPeakAmplitude
+
+        // Safety net: if the stream has dead silence past the expected track duration, finish cleanly
+        if let expectedDur = currentTrack?.duration, expectedDur > 20, secs >= expectedDur + 2.0, peak < 0.0015 {
+            consecutiveTrailingSilenceTicks += 1
+            if consecutiveTrailingSilenceTicks >= 12, !isCrossfadeTriggeredForCurrentTrack {
+                consecutiveTrailingSilenceTicks = 0
+                isCrossfadeTriggeredForCurrentTrack = true
+                handleTrackFinished()
+                return
+            }
+        } else {
+            consecutiveTrailingSilenceTicks = 0
+        }
+
+        guard AppPreferences.shared.skipSilenceEnabled else {
+            consecutiveSilenceTicks = 0
+            return
+        }
+
         let isSilent = peak < 0.004
 
         guard isSilent else {
