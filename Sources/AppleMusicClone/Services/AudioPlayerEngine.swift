@@ -261,11 +261,17 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
     private var avStatusObserver: NSKeyValueObservation?
     private var streamResolveTask: Task<Void, Never>?
     private var relatedFetchTask: Task<Void, Never>?
-    private var prewarmTask: Task<Void, Never>?
+    private struct PreloadedStream {
+        let item: AVPlayerItem
+        let duration: TimeInterval
+        let qualityLabel: String
+    }
+    private var inflightPreloadTasks: [String: Task<PreloadedStream?, Never>] = [:]
+    private var preloadedItems: [String: PreloadedStream] = [:]
+    private var preloadedInsertionOrder: [String] = []
     private var loadGeneration: UInt64 = 0
     private var toggleDebounceTask: Task<Void, Never>?
     private var lastToggleWallTime: CFAbsoluteTime = 0
-    private var preloadedItems: [String: (item: AVPlayerItem, duration: TimeInterval, qualityLabel: String)] = [:]
 
     // Crossfade state
     private var outgoingAVPlayer: AVPlayer?
@@ -432,7 +438,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                     item.audioMix = await EqualizerEngine.shared.makeAudioMix(for: asset)
                     let qLabel = self.qualityLabel(for: resolved.url, track: track, localURL: nil)
                     if self.currentTrack?.id == track.id, self.avPlayer == nil, self.preloadedItems[videoId] == nil {
-                        self.preloadedItems[videoId] = (item, track.duration, qLabel)
+                        self.storePreloadedStream(PreloadedStream(item: item, duration: track.duration, qualityLabel: qLabel), for: videoId)
                     }
                 }
             }
@@ -602,6 +608,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                   let idx = contextTracks.firstIndex(where: { $0.id == current.id }) {
             upNext = Array(contextTracks.dropFirst(idx + 1))
         }
+        prewarmUpcomingTracks()
     }
 
     func cycleRepeatMode() {
@@ -693,7 +700,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
             play(track: track)
         } else {
             upNext.append(track)
-            if upNext.count <= 2 {
+            if upNext.count <= 3 {
                 prewarmUpcomingTracks()
             }
         }
@@ -701,6 +708,12 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
 
     func removeFromQueue(at offsets: IndexSet) {
         upNext.remove(atOffsets: offsets)
+        prewarmUpcomingTracks()
+    }
+
+    func moveQueue(from source: IndexSet, to destination: Int) {
+        upNext.move(fromOffsets: source, toOffset: destination)
+        prewarmUpcomingTracks()
     }
 
     func clearQueue() {
@@ -821,59 +834,93 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
         }
     }
 
+    private func storePreloadedStream(_ preloaded: PreloadedStream, for videoId: String) {
+        preloadedItems[videoId] = preloaded
+        preloadedInsertionOrder.removeAll { $0 == videoId }
+        preloadedInsertionOrder.append(videoId)
+
+        let maxCached = 4
+        if preloadedItems.count > maxCached {
+            let keepIDs = Set(upNext.prefix(3).compactMap(\.videoId))
+            for candidate in preloadedInsertionOrder where preloadedItems.count > maxCached {
+                if !keepIDs.contains(candidate) && candidate != currentTrack?.videoId {
+                    preloadedItems.removeValue(forKey: candidate)
+                }
+            }
+            preloadedInsertionOrder.removeAll { preloadedItems[$0] == nil }
+        }
+    }
+
     private func prewarmUpcomingTracks() {
-        prewarmTask?.cancel()
-        let upcoming = Array(upNext.prefix(2))
+        let upcoming = Array(upNext.prefix(3))
         guard !upcoming.isEmpty else { return }
 
-        prewarmTask = Task { [weak self] in
-            for track in upcoming {
-                guard !Task.isCancelled else { return }
+        let keepIDs = Set(upcoming.compactMap(\.videoId) + (currentTrack?.videoId.map { [$0] } ?? []))
+        for (vid, task) in inflightPreloadTasks where !keepIDs.contains(vid) {
+            task.cancel()
+            inflightPreloadTasks.removeValue(forKey: vid)
+        }
 
-                // Prefetch synced lyrics in background
-                Task {
-                    _ = await LyricsService.shared.fetchLyrics(
-                        title: track.title,
-                        artist: track.artist,
-                        duration: track.duration
-                    )
+        for (index, track) in upcoming.enumerated() {
+            // Prefetch synced lyrics in background
+            Task(priority: .utility) {
+                _ = await LyricsService.shared.fetchLyrics(
+                    title: track.title,
+                    artist: track.artist,
+                    duration: track.duration
+                )
+            }
+
+            guard let videoId = track.videoId,
+                  preloadedItems[videoId] == nil,
+                  inflightPreloadTasks[videoId] == nil else {
+                continue
+            }
+
+            // Limit concurrent in-flight preloads to ~3; prioritize the very next track
+            if inflightPreloadTasks.count >= 3 {
+                continue
+            }
+
+            let preferSaavn = AppPreferences.shared.jiosaavnEnabled
+            let priority: TaskPriority = (index == 0) ? .userInitiated : .utility
+            let task = Task<PreloadedStream?, Never>(priority: priority) { [weak self] in
+                guard let self else { return nil }
+                defer {
+                    Task { @MainActor [weak self] in
+                        self?.inflightPreloadTasks.removeValue(forKey: videoId)
+                    }
                 }
 
-                guard let videoId = track.videoId,
-                      self?.preloadedItems[videoId] == nil else {
-                    continue
-                }
-
-                let preferSaavn = AppPreferences.shared.jiosaavnEnabled
-                if let resolved = try? await LastWaveOnlineService.shared.resolveStream(
+                guard let resolved = try? await LastWaveOnlineService.shared.resolveStream(
                     videoId: videoId,
                     title: track.title,
                     artist: track.artist,
                     album: track.album,
                     duration: track.duration,
                     preferJioSaavn: preferSaavn
-                ) {
-                    guard !Task.isCancelled, let self else { return }
-                    let asset = AVURLAsset(
-                        url: resolved.url,
-                        options: ["AVURLAssetHTTPHeaderFieldsKey": resolved.headers]
-                    )
-                    // Pre-load moov atom / playability & duration so clicking Next is instant
-                    _ = try? await asset.load(.isPlayable)
-                    let loadedDur = (try? await asset.load(.duration)).map(CMTimeGetSeconds) ?? track.duration
-                    let safeDur = (loadedDur.isFinite && loadedDur > 0) ? loadedDur : track.duration
-
-                    let item = AVPlayerItem(asset: asset)
-                    item.preferredForwardBufferDuration = 3.0
-                    item.audioMix = await EqualizerEngine.shared.makeAudioMix(for: asset)
-                    let qLabel = self.qualityLabel(for: resolved.url, track: track, localURL: nil)
-                    self.preloadedItems[videoId] = (item, safeDur, qLabel)
-                    if self.preloadedItems.count > 4 {
-                        let keepIDs = Set(self.upNext.prefix(3).compactMap(\.videoId))
-                        self.preloadedItems = self.preloadedItems.filter { keepIDs.contains($0.key) }
-                    }
+                ), !Task.isCancelled else {
+                    return nil
                 }
+
+                let asset = AVURLAsset(
+                    url: resolved.url,
+                    options: ["AVURLAssetHTTPHeaderFieldsKey": resolved.headers]
+                )
+                let item = AVPlayerItem(asset: asset)
+                item.audioTimePitchAlgorithm = .spectral
+                item.preferredForwardBufferDuration = 3.0
+                // Start background buffering without blocking item readiness
+                Task.detached(priority: .utility) {
+                    _ = try? await asset.load(.isPlayable)
+                }
+
+                let qLabel = self.qualityLabel(for: resolved.url, track: track, localURL: nil)
+                let preloaded = PreloadedStream(item: item, duration: track.duration, qualityLabel: qLabel)
+                self.storePreloadedStream(preloaded, for: videoId)
+                return preloaded
             }
+            inflightPreloadTasks[videoId] = task
         }
     }
 
