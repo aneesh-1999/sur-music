@@ -122,6 +122,52 @@ final class AccountSyncService {
         }
     }
 
+    func completeLoginWithCookieHeader(provider: Provider, rawHeader: String) -> Bool {
+        let trimmed = rawHeader.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+
+        // Parse "KEY=VALUE; KEY2=VALUE2"
+        var parsed: [String: String] = [:]
+        for part in trimmed.split(separator: ";") {
+            let pair = part.split(separator: "=", maxSplits: 1)
+            if pair.count == 2 {
+                let k = pair[0].trimmingCharacters(in: .whitespacesAndNewlines)
+                let v = pair[1].trimmingCharacters(in: .whitespacesAndNewlines)
+                if !k.isEmpty && !v.isEmpty {
+                    parsed[k] = v
+                }
+            }
+        }
+
+        switch provider {
+        case .youtubeMusic:
+            let sapisid = parsed["SAPISID"] ?? parsed["__Secure-3PAPISID"] ?? ""
+            guard !sapisid.isEmpty else { return false }
+            ytCookieHeader = trimmed
+            ytSapisid = sapisid
+            ytMusicConnected = true
+            ytMusicAccountLabel = "Signed In (Keychain)"
+            KeychainStore.save(trimmed, account: Keys.ytCookie)
+            KeychainStore.save(sapisid, account: Keys.ytSapisid)
+            UserDefaults.standard.set(ytMusicAccountLabel, forKey: Keys.ytAccount)
+            syncStatusMessage = "Connected to YouTube Music (saved in Keychain)."
+            Task {
+                await LastWaveOnlineService.shared.updateYouTubeAuth(cookie: trimmed, sapisid: sapisid)
+            }
+            return true
+
+        case .spotify:
+            guard let spDc = parsed["sp_dc"], !spDc.isEmpty else { return false }
+            spotifyCookieHeader = trimmed
+            spotifyConnected = true
+            spotifyAccountLabel = "Signed In (Keychain)"
+            KeychainStore.save(trimmed, account: Keys.spCookie)
+            UserDefaults.standard.set(spotifyAccountLabel, forKey: Keys.spAccount)
+            syncStatusMessage = "Connected to Spotify (saved in Keychain)."
+            return true
+        }
+    }
+
     func signOut(provider: Provider) {
         switch provider {
         case .youtubeMusic:
@@ -434,6 +480,8 @@ struct AccountLoginSheet: View {
     let provider: AccountSyncService.Provider
     @Environment(\.dismiss) private var dismiss
     @State private var statusText = "Sign in below — we'll connect automatically once signed in."
+    @State private var showManualPaste = false
+    @State private var manualCookieInput = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -446,6 +494,12 @@ struct AccountLoginSheet: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                if provider == .youtubeMusic {
+                    Button(showManualPaste ? "Use Web Login" : "Paste Cookie") {
+                        showManualPaste.toggle()
+                    }
+                    .buttonStyle(.bordered)
+                }
                 Button("Verify & Connect") {
                     WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies in
                         Task { @MainActor in
@@ -481,12 +535,48 @@ struct AccountLoginSheet: View {
 
             Divider()
 
-            AccountAuthWebView(url: provider.loginURL) { cookies in
-                if AccountSyncService.shared.completeLogin(provider: provider, cookies: cookies) {
-                    dismiss()
+            if showManualPaste {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("If Google blocks embedded sign-in, sign in at music.youtube.com in Chrome or Safari, open DevTools → Network → copy the Cookie request header, and paste it below:")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+
+                    HStack(spacing: 10) {
+                        Button("Open music.youtube.com in Browser") {
+                            NSWorkspace.shared.open(provider.loginURL)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+
+                    TextEditor(text: $manualCookieInput)
+                        .font(.system(.caption, design: .monospaced))
+                        .padding(8)
+                        .frame(minHeight: 160)
+                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                    HStack {
+                        Spacer()
+                        Button("Save Cookie to Keychain") {
+                            if AccountSyncService.shared.completeLoginWithCookieHeader(provider: provider, rawHeader: manualCookieInput) {
+                                dismiss()
+                            } else {
+                                statusText = "Missing SAPISID or __Secure-3PAPISID in pasted cookie header."
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Color.appleMusicRed)
+                    }
                 }
+                .padding(20)
+                .frame(minWidth: 680, minHeight: 420, alignment: .topLeading)
+            } else {
+                AccountAuthWebView(url: provider.loginURL) { cookies in
+                    if AccountSyncService.shared.completeLogin(provider: provider, cookies: cookies) {
+                        dismiss()
+                    }
+                }
+                .frame(minWidth: 680, minHeight: 520)
             }
-            .frame(minWidth: 680, minHeight: 520)
         }
     }
 }
@@ -504,7 +594,7 @@ private struct AccountAuthWebView: NSViewRepresentable {
         config.websiteDataStore = .default()
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
-        webView.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
+        webView.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Safari/605.1.15"
         webView.load(URLRequest(url: url))
         return webView
     }
