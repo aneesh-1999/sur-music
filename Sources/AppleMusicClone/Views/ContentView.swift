@@ -194,6 +194,12 @@ struct ContentView: View {
                 .zIndex(150)
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
+
+            if let banner = PlaybackDiagnosticsStore.shared.activeBanner {
+                playbackFailureBannerView(banner)
+                    .zIndex(145)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .background {
             appSurfaceBackdrop
@@ -214,7 +220,9 @@ struct ContentView: View {
                 library.recordPlayback(of: track)
             }
             player.onPlaybackError = { message in
-                playbackErrorMessage = message
+                if PlaybackDiagnosticsStore.shared.activeBanner == nil {
+                    playbackErrorMessage = message
+                }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .surSelectSidebarItem)) { note in
@@ -266,6 +274,65 @@ struct ContentView: View {
             Button("OK", role: .cancel) { }
         } message: {
             Text(playbackErrorMessage ?? "")
+        }
+    }
+
+    // MARK: - Playback Failure Banner
+
+    @ViewBuilder
+    private func playbackFailureBannerView(_ banner: PlaybackFailureBanner) -> some View {
+        VStack {
+            Spacer()
+            HStack(spacing: 12) {
+                Image(systemName: banner.kind.symbolName)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color.appleMusicRed)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(banner.kind.shortBadge.uppercased())
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(Color.appleMusicRed)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.appleMusicRed.opacity(0.16), in: Capsule())
+                        Text(banner.trackTitle)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    Text(banner.message)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 8)
+                Button("Retry") {
+                    player.retryCurrentTrack()
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color.appleMusicRed, in: Capsule())
+                .buttonStyle(.plain)
+
+                Button {
+                    PlaybackDiagnosticsStore.shared.clearBanner()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .frame(maxWidth: 680)
+            .liquidGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .shadow(color: .black.opacity(0.28), radius: 16, y: 6)
+            .padding(.horizontal, 24)
+            .padding(.bottom, player.currentTrack == nil ? 24 : 96)
         }
     }
 

@@ -893,6 +893,7 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                     self.currentTime = resumeAt
                 }
                 self.isLoadingStream = false
+                PlaybackDiagnosticsStore.shared.clearBanner()
                 if self.wantsToPlay {
                     player.playImmediately(atRate: self.playbackRate)
                     self.isPlaying = true
@@ -915,9 +916,27 @@ final class AudioPlayerEngine: NSObject, AVAudioPlayerDelegate {
                 self.isLoadingStream = false
                 self.isPlaying = false
                 self.updateNowPlayingInfo()
+                let kind: PlaybackFailureKind = {
+                    if let oe = error as? LastWaveOnlineService.OnlineError {
+                        return oe.failureKind
+                    }
+                    return PlaybackFailureKind.classify(error: error)
+                }()
+                PlaybackDiagnosticsStore.shared.showFailure(
+                    trackTitle: track.title,
+                    videoId: videoId,
+                    kind: kind,
+                    detail: error.localizedDescription
+                )
                 self.onPlaybackError?("Could not stream \"\(track.title)\": \(error.localizedDescription)")
             }
         }
+    }
+
+    func retryCurrentTrack() {
+        guard let track = currentTrack else { return }
+        PlaybackDiagnosticsStore.shared.clearBanner()
+        startPlayback(of: track)
     }
 
     private func attachAVPlayerObservers(to player: AVPlayer, item: AVPlayerItem) {

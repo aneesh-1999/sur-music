@@ -370,6 +370,42 @@ struct SettingsView: View {
 
                         Divider().opacity(0.4)
 
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Playback Diagnostics")
+                                    .font(.system(size: 14, weight: .semibold))
+                                let reportCount = PlaybackDiagnosticsStore.shared.recentReports.count
+                                Text(reportCount == 0
+                                     ? "Per-song stream attempt logs will appear here once you play a track"
+                                     : "\(reportCount) recent track attempt log\(reportCount == 1 ? "" : "s") recorded (no cookies or tokens included)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button {
+                                let text = PlaybackDiagnosticsStore.shared.formattedReport(platform: "macOS")
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(text, forType: .string)
+                                withAnimation {
+                                    statusBanner = "Playback diagnostics copied"
+                                }
+                                Task { @MainActor in
+                                    try? await Task.sleep(nanoseconds: 2_200_000_000)
+                                    withAnimation { statusBanner = nil }
+                                }
+                            } label: {
+                                Label("Copy playback diagnostics", systemImage: "doc.on.doc")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(Color.appleMusicRed, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        Divider().opacity(0.4)
+
                         Toggle(isOn: $preferences.discordPresenceEnabled) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Discord Rich Presence")

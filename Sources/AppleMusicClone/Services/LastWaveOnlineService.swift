@@ -154,15 +154,40 @@ actor LastWaveOnlineService {
     enum OnlineError: LocalizedError {
         case invalidURL
         case networkError(String)
-        case unplayable(String)
+        case httpError(Int, String)
+        case unplayable(String, status: String? = nil)
         case noStreamFound
+        case classifiedFailure(PlaybackFailureKind, String)
+
+        var httpStatus: Int? {
+            if case .httpError(let code, _) = self { return code }
+            return nil
+        }
+
+        var failureKind: PlaybackFailureKind {
+            switch self {
+            case .classifiedFailure(let kind, _): return kind
+            case .httpError(let code, let msg):
+                return PlaybackFailureKind.classify(reason: msg, httpStatus: code)
+            case .unplayable(let reason, let status):
+                return PlaybackFailureKind.classify(status: status, reason: reason)
+            case .noStreamFound:
+                return .noStream
+            case .networkError(let msg):
+                return PlaybackFailureKind.classify(reason: msg)
+            case .invalidURL:
+                return .unknown
+            }
+        }
 
         var errorDescription: String? {
             switch self {
             case .invalidURL: return "Invalid online track URL."
             case .networkError(let msg): return msg
-            case .unplayable(let reason): return reason
+            case .httpError(let code, let msg): return "InnerTube HTTP \(code): \(msg)"
+            case .unplayable(let reason, _): return reason
             case .noStreamFound: return "No playable audio stream was returned for this track."
+            case .classifiedFailure(_, let detail): return detail
             }
         }
     }
@@ -956,9 +981,31 @@ actor LastWaveOnlineService {
         preferJioSaavn: Bool = false
     ) async throws -> (url: URL, headers: [String: String]) {
         let resolveStart = CFAbsoluteTimeGetCurrent()
+        let startedAt = Date()
         let cleanTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let cleanArtist = artist?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let canTrySaavn = preferJioSaavn && !cleanTitle.isEmpty && !cleanArtist.isEmpty
+        var attempts: [StreamAttemptEntry] = []
+
+        func publishReport(succeeded: Bool, source: String?, failureKind: PlaybackFailureKind? = nil, summary: String? = nil) {
+            let totalMs = Int((CFAbsoluteTimeGetCurrent() - resolveStart) * 1000)
+            let report = SongPlaybackReport(
+                startedAt: startedAt,
+                videoId: videoId,
+                title: cleanTitle.isEmpty ? videoId : cleanTitle,
+                artist: cleanArtist,
+                signedIn: false,
+                attempts: attempts,
+                succeeded: succeeded,
+                resolvedSource: source,
+                failureKind: failureKind,
+                failureSummary: summary,
+                totalMs: totalMs
+            )
+            Task { @MainActor in
+                PlaybackDiagnosticsStore.shared.record(report)
+            }
+        }
 
         // 1. Check caches first (zero network latency)
         var saavnLookup: JioSaavnService.CachedLookup = .miss
@@ -966,6 +1013,8 @@ actor LastWaveOnlineService {
             saavnLookup = await JioSaavnService.shared.cachedLookup(title: cleanTitle, artist: cleanArtist)
             if case .hit(let saavnHit) = saavnLookup {
                 let ms = Int((CFAbsoluteTimeGetCurrent() - resolveStart) * 1000)
+                attempts.append(StreamAttemptEntry(source: "JioSaavn(cache)", outcome: "ok", detail: "Cache hit", durationMs: ms))
+                publishReport(succeeded: true, source: "JioSaavn(cache)")
                 print("[SurMusic Timing] resolveStream: \(ms)ms (source=JioSaavn cacheHit=true videoId=\(videoId))")
                 return saavnHit
             }
@@ -982,19 +1031,31 @@ actor LastWaveOnlineService {
         if !canTrySaavn || { if case .miss = saavnLookup { return true }; return false }() {
             if let cachedYT {
                 let ms = Int((CFAbsoluteTimeGetCurrent() - resolveStart) * 1000)
+                attempts.append(StreamAttemptEntry(source: "YouTube(cache)", outcome: "ok", detail: "Cache hit", durationMs: ms))
+                publishReport(succeeded: true, source: "YouTube(cache)")
                 print("[SurMusic Timing] resolveStream: \(ms)ms (source=YouTube cacheHit=true videoId=\(videoId))")
                 return cachedYT
             }
-            let ytHit = try await resolveYouTubeStream(videoId: videoId)
-            let ms = Int((CFAbsoluteTimeGetCurrent() - resolveStart) * 1000)
-            print("[SurMusic Timing] resolveStream: \(ms)ms (source=YouTube cacheHit=false videoId=\(videoId))")
-            return ytHit
+            do {
+                let ytRes = try await resolveYouTubeStreamDetailed(videoId: videoId)
+                attempts.append(contentsOf: ytRes.attempts)
+                let ms = Int((CFAbsoluteTimeGetCurrent() - resolveStart) * 1000)
+                publishReport(succeeded: true, source: ytRes.source)
+                print("[SurMusic Timing] resolveStream: \(ms)ms (source=\(ytRes.source) cacheHit=false videoId=\(videoId))")
+                return (ytRes.url, ytRes.headers)
+            } catch {
+                let ytAttempts = lastAttemptLog[videoId] ?? []
+                attempts.append(contentsOf: ytAttempts)
+                let kind = Self.classifyError(error)
+                publishReport(succeeded: false, source: nil, failureKind: kind, summary: error.localizedDescription)
+                throw OnlineError.classifiedFailure(kind, error.localizedDescription)
+            }
         }
 
         // 2. Parallel race: JioSaavn vs YouTube (use JioSaavn if it returns within ~1s, else whichever valid stream is available first)
         enum RaceEvent: Sendable {
-            case saavn((url: URL, headers: [String: String])?)
-            case youtube(Result<(url: URL, headers: [String: String]), Error>)
+            case saavn((url: URL, headers: [String: String])?, Int)
+            case youtube(Result<(url: URL, headers: [String: String], source: String, attempts: [StreamAttemptEntry]), Error>)
             case graceExpired
         }
 
@@ -1002,22 +1063,26 @@ actor LastWaveOnlineService {
         let expectedAlbum = album ?? ""
 
         let saavnTask = Task {
+            let t0 = CFAbsoluteTimeGetCurrent()
             let hit = await JioSaavnService.shared.resolveStream(
                 title: cleanTitle,
                 artist: cleanArtist,
                 album: expectedAlbum,
                 expectedDuration: duration
             )
-            continuation.yield(.saavn(hit))
+            let ms = Int((CFAbsoluteTimeGetCurrent() - t0) * 1000)
+            continuation.yield(.saavn(hit, ms))
         }
 
         let ytTask = Task {
             if let cachedYT {
-                continuation.yield(.youtube(.success(cachedYT)))
+                continuation.yield(.youtube(.success((cachedYT.url, cachedYT.headers, "YouTube(cache)", [
+                    StreamAttemptEntry(source: "YouTube(cache)", outcome: "ok", detail: "Cache hit", durationMs: 0)
+                ]))))
                 return
             }
             do {
-                let hit = try await self.resolveYouTubeStream(videoId: videoId)
+                let hit = try await self.resolveYouTubeStreamDetailed(videoId: videoId)
                 continuation.yield(.youtube(.success(hit)))
             } catch {
                 continuation.yield(.youtube(.failure(error)))
@@ -1034,25 +1099,38 @@ actor LastWaveOnlineService {
         }
 
         var saavnDone = false
-        var ytResult: Result<(url: URL, headers: [String: String]), Error>?
+        var ytResult: Result<(url: URL, headers: [String: String], source: String, attempts: [StreamAttemptEntry]), Error>?
 
         for await event in eventStream {
             switch event {
-            case .saavn(let hit):
+            case .saavn(let hit, let saavnMs):
                 saavnDone = true
                 if let hit {
                     ytTask.cancel()
                     graceTask.cancel()
+                    attempts.append(StreamAttemptEntry(source: "JioSaavn", outcome: "ok", detail: "Matched audio stream", durationMs: saavnMs))
+                    publishReport(succeeded: true, source: "JioSaavn")
                     let ms = Int((CFAbsoluteTimeGetCurrent() - resolveStart) * 1000)
                     print("[SurMusic Timing] resolveStream: \(ms)ms (source=JioSaavn cacheHit=false videoId=\(videoId))")
                     return hit
+                } else {
+                    attempts.append(StreamAttemptEntry(source: "JioSaavn", outcome: "failed", failureKind: .noStream, detail: "No matching stream", durationMs: saavnMs))
                 }
                 if let ytResult {
                     graceTask.cancel()
-                    let ytHit = try ytResult.get()
-                    let ms = Int((CFAbsoluteTimeGetCurrent() - resolveStart) * 1000)
-                    print("[SurMusic Timing] resolveStream: \(ms)ms (source=YouTube cacheHit=\(cachedYT != nil) videoId=\(videoId))")
-                    return ytHit
+                    switch ytResult {
+                    case .success(let ytHit):
+                        attempts.append(contentsOf: ytHit.attempts)
+                        publishReport(succeeded: true, source: ytHit.source)
+                        let ms = Int((CFAbsoluteTimeGetCurrent() - resolveStart) * 1000)
+                        print("[SurMusic Timing] resolveStream: \(ms)ms (source=\(ytHit.source) cacheHit=\(cachedYT != nil) videoId=\(videoId))")
+                        return (ytHit.url, ytHit.headers)
+                    case .failure(let err):
+                        attempts.append(contentsOf: lastAttemptLog[videoId] ?? [])
+                        let kind = Self.classifyError(err)
+                        publishReport(succeeded: false, source: nil, failureKind: kind, summary: err.localizedDescription)
+                        throw OnlineError.classifiedFailure(kind, err.localizedDescription)
+                    }
                 }
 
             case .youtube(let res):
@@ -1062,89 +1140,174 @@ actor LastWaveOnlineService {
                     if saavnDone || (CFAbsoluteTimeGetCurrent() - resolveStart) >= 1.0 {
                         saavnTask.cancel()
                         graceTask.cancel()
+                        attempts.append(contentsOf: ytHit.attempts)
+                        publishReport(succeeded: true, source: ytHit.source)
                         let ms = Int((CFAbsoluteTimeGetCurrent() - resolveStart) * 1000)
-                        print("[SurMusic Timing] resolveStream: \(ms)ms (source=YouTube cacheHit=\(cachedYT != nil) videoId=\(videoId))")
-                        return ytHit
+                        print("[SurMusic Timing] resolveStream: \(ms)ms (source=\(ytHit.source) cacheHit=\(cachedYT != nil) videoId=\(videoId))")
+                        return (ytHit.url, ytHit.headers)
                     }
                 case .failure(let err):
                     if saavnDone {
                         graceTask.cancel()
-                        throw err
+                        attempts.append(contentsOf: lastAttemptLog[videoId] ?? [])
+                        let kind = Self.classifyError(err)
+                        publishReport(succeeded: false, source: nil, failureKind: kind, summary: err.localizedDescription)
+                        throw OnlineError.classifiedFailure(kind, err.localizedDescription)
                     }
                 }
 
             case .graceExpired:
                 if case .success(let ytHit) = ytResult {
                     saavnTask.cancel()
+                    attempts.append(contentsOf: ytHit.attempts)
+                    publishReport(succeeded: true, source: ytHit.source)
                     let ms = Int((CFAbsoluteTimeGetCurrent() - resolveStart) * 1000)
-                    print("[SurMusic Timing] resolveStream: \(ms)ms (source=YouTube graceTimeout=1s cacheHit=\(cachedYT != nil) videoId=\(videoId))")
-                    return ytHit
+                    print("[SurMusic Timing] resolveStream: \(ms)ms (source=\(ytHit.source) graceTimeout=1s cacheHit=\(cachedYT != nil) videoId=\(videoId))")
+                    return (ytHit.url, ytHit.headers)
                 }
             }
         }
 
-        throw OnlineError.noStreamFound
+        publishReport(succeeded: false, source: nil, failureKind: .noStream, summary: OnlineError.noStreamFound.localizedDescription)
+        throw OnlineError.classifiedFailure(.noStream, OnlineError.noStreamFound.localizedDescription)
     }
 
-    private func resolveYouTubeStream(videoId: String) async throws -> (url: URL, headers: [String: String]) {
+    private var lastAttemptLog: [String: [StreamAttemptEntry]] = [:]
+
+    private static func classifyError(_ error: Error) -> PlaybackFailureKind {
+        if let oe = error as? OnlineError {
+            return oe.failureKind
+        }
+        return PlaybackFailureKind.classify(error: error)
+    }
+
+    private func resolveYouTubeStreamDetailed(
+        videoId: String
+    ) async throws -> (url: URL, headers: [String: String], source: String, attempts: [StreamAttemptEntry]) {
         if let cached = streamCache[videoId], cached.expiresAt > Date().addingTimeInterval(60) {
-            return (cached.url, cached.headers)
+            return (cached.url, cached.headers, "YouTube(cache)", [
+                StreamAttemptEntry(source: "YouTube(cache)", outcome: "ok", detail: "Cache hit", durationMs: 0)
+            ])
         }
         if let existingTask = inflightStreamTasks[videoId] {
-            return try await existingTask.value
+            let res = try await existingTask.value
+            return (res.url, res.headers, "YouTube(shared)", lastAttemptLog[videoId] ?? [])
         }
 
+        var collectedAttempts: [StreamAttemptEntry] = []
+        var winningSource = "YouTube"
+        var lastError: Error = OnlineError.noStreamFound
+
         let task = Task<(url: URL, headers: [String: String]), Error> {
-            // Ensure visitorData is available on cold start so InnerTube /player returns direct URLs on the 1st try
             if visitorData == nil {
                 await ensureConfig()
             }
 
-            if let hit = await resolveAcrossClients(videoId: videoId) {
-                return hit
+            let firstPass = await resolveAcrossClients(videoId: videoId)
+            collectedAttempts.append(contentsOf: firstPass.attempts)
+            if let hit = firstPass.hit {
+                winningSource = hit.source
+                lastAttemptLog[videoId] = collectedAttempts
+                return (hit.url, hit.headers)
+            }
+            if let err = firstPass.lastError {
+                lastError = err
             }
 
             // Automatic recovery retry: refresh visitorData/config once and re-race all clients
             await ensureConfig(force: true)
-            if let retryHit = await resolveAcrossClients(videoId: videoId) {
-                return retryHit
+            let secondPass = await resolveAcrossClients(videoId: videoId)
+            collectedAttempts.append(contentsOf: secondPass.attempts)
+            if let retryHit = secondPass.hit {
+                winningSource = retryHit.source
+                lastAttemptLog[videoId] = collectedAttempts
+                return (retryHit.url, retryHit.headers)
+            }
+            if let err = secondPass.lastError {
+                lastError = err
             }
 
-            throw OnlineError.noStreamFound
+            lastAttemptLog[videoId] = collectedAttempts
+            let kind = Self.classifyError(lastError)
+            throw OnlineError.classifiedFailure(kind, lastError.localizedDescription)
         }
 
         inflightStreamTasks[videoId] = task
         defer { inflightStreamTasks[videoId] = nil }
-        return try await task.value
+        let hit = try await task.value
+        return (hit.url, hit.headers, winningSource, collectedAttempts)
     }
 
-    private func resolveAcrossClients(videoId: String) async -> (url: URL, headers: [String: String])? {
+    private func resolveAcrossClients(
+        videoId: String
+    ) async -> (hit: (url: URL, headers: [String: String], source: String)?, attempts: [StreamAttemptEntry], lastError: Error?) {
+        var attempts: [StreamAttemptEntry] = []
+        var lastError: Error?
+
         // 1. Fast path: try the last known working client first
         let primaryIdx = preferredClientIndex
-        if let hit = try? await resolveWithClient(videoId: videoId, index: primaryIdx) {
-            return hit
+        let primaryClient = Self.directClients[primaryIdx]
+        let t0 = CFAbsoluteTimeGetCurrent()
+        do {
+            let hit = try await resolveWithClient(videoId: videoId, index: primaryIdx)
+            let ms = Int((CFAbsoluteTimeGetCurrent() - t0) * 1000)
+            attempts.append(StreamAttemptEntry(source: primaryClient.name, outcome: "ok", detail: "Primary client succeeded", durationMs: ms))
+            return ((hit.url, hit.headers, primaryClient.name), attempts, nil)
+        } catch {
+            let ms = Int((CFAbsoluteTimeGetCurrent() - t0) * 1000)
+            lastError = error
+            let kind = Self.classifyError(error)
+            let httpStatus = (error as? OnlineError)?.httpStatus
+            attempts.append(StreamAttemptEntry(
+                source: primaryClient.name,
+                outcome: "failed",
+                failureKind: kind,
+                httpStatus: httpStatus,
+                detail: error.localizedDescription,
+                durationMs: ms
+            ))
         }
 
         // 2. Race all remaining clients in parallel so fallback takes 1 round-trip instead of 5
         let remainingIndices = Self.directClients.indices.filter { $0 != primaryIdx }
-        let winner: (index: Int, url: URL, headers: [String: String], expiresIn: Double)? = await withTaskGroup(
-            of: (index: Int, url: URL, headers: [String: String], expiresIn: Double)?.self
-        ) { group in
+        enum ClientOutcome: Sendable {
+            case success(index: Int, clientName: String, url: URL, headers: [String: String], expiresIn: Double, durationMs: Int)
+            case failure(clientName: String, kind: PlaybackFailureKind, httpStatus: Int?, detail: String, error: Error, durationMs: Int)
+        }
+
+        var winner: (index: Int, clientName: String, url: URL, headers: [String: String], expiresIn: Double)?
+        await withTaskGroup(of: ClientOutcome.self) { group in
             for idx in remainingIndices {
+                let client = Self.directClients[idx]
                 group.addTask {
-                    guard let res = try? await self.fetchStreamCandidate(videoId: videoId, client: Self.directClients[idx]) else {
-                        return nil
+                    let start = CFAbsoluteTimeGetCurrent()
+                    do {
+                        let res = try await self.fetchStreamCandidate(videoId: videoId, client: client)
+                        let ms = Int((CFAbsoluteTimeGetCurrent() - start) * 1000)
+                        return .success(index: idx, clientName: client.name, url: res.url, headers: res.headers, expiresIn: res.expiresIn, durationMs: ms)
+                    } catch {
+                        let ms = Int((CFAbsoluteTimeGetCurrent() - start) * 1000)
+                        let kind = Self.classifyError(error)
+                        let code = (error as? OnlineError)?.httpStatus
+                        return .failure(clientName: client.name, kind: kind, httpStatus: code, detail: error.localizedDescription, error: error, durationMs: ms)
                     }
-                    return (idx, res.url, res.headers, res.expiresIn)
                 }
             }
-            for await result in group {
-                if let result {
-                    group.cancelAll()
-                    return result
+            for await outcome in group {
+                switch outcome {
+                case .success(let idx, let clientName, let url, let headers, let expiresIn, let ms):
+                    attempts.append(StreamAttemptEntry(source: clientName, outcome: "ok", detail: "Fallback client succeeded", durationMs: ms))
+                    if winner == nil {
+                        winner = (idx, clientName, url, headers, expiresIn)
+                        group.cancelAll()
+                    }
+                case .failure(let clientName, let kind, let code, let detail, let err, let ms):
+                    if !Task.isCancelled {
+                        lastError = err
+                        attempts.append(StreamAttemptEntry(source: clientName, outcome: "failed", failureKind: kind, httpStatus: code, detail: detail, durationMs: ms))
+                    }
                 }
             }
-            return nil
         }
 
         if let winner {
@@ -1154,9 +1317,9 @@ actor LastWaveOnlineService {
                 headers: winner.headers,
                 expiresAt: Date().addingTimeInterval(winner.expiresIn)
             )
-            return (winner.url, winner.headers)
+            return ((winner.url, winner.headers, winner.clientName), attempts, nil)
         }
-        return nil
+        return (nil, attempts, lastError)
     }
 
 
@@ -1181,7 +1344,7 @@ actor LastWaveOnlineService {
 
         guard state == "OK" else {
             let reason = (status?["reason"] as? String) ?? "Player status \(state ?? "unknown")"
-            throw OnlineError.unplayable(reason)
+            throw OnlineError.unplayable(reason, status: state)
         }
 
         guard let streamingData = root["streamingData"] as? [String: Any] else {
@@ -1911,7 +2074,7 @@ actor LastWaveOnlineService {
 
         let (data, response) = try await apiSession.data(for: req)
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            throw OnlineError.networkError("InnerTube HTTP \(http.statusCode)")
+            throw OnlineError.httpError(http.statusCode, "InnerTube HTTP \(http.statusCode)")
         }
 
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
