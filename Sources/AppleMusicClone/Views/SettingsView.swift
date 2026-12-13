@@ -325,6 +325,28 @@ struct SettingsView: View {
 
                         Divider().opacity(0.4)
 
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Pitch Shift (\(player.pitchSemitones == 0 ? "0" : String(format: "%+.0f", player.pitchSemitones)) st)")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text("Independent pitch control for local and downloaded tracks (AVAudioUnitTimePitch)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Slider(value: $player.pitchSemitones, in: -6...6, step: 1)
+                                .frame(width: 160)
+                                .tint(Color.appleMusicRed)
+                            if abs(player.pitchSemitones) > 0.1 {
+                                Button("Reset") { player.pitchSemitones = 0 }
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Color.appleMusicRed)
+                                    .buttonStyle(.plain)
+                            }
+                        }
+
+                        Divider().opacity(0.4)
+
                         Toggle(isOn: $player.autoPlayRelated) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Autoplay Similar Songs")
