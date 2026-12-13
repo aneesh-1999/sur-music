@@ -153,6 +153,7 @@ actor LastWaveOnlineService {
     private var videoClientCooldownUntil: [String: Date] = [:]
     private var authCookie: String?
     private var authSapisid: String?
+    private var loggedInUserFirst: Bool { isYouTubeSignedIn }
 
     var isYouTubeSignedIn: Bool {
         !(authCookie ?? "").isEmpty && !(authSapisid ?? "").isEmpty
@@ -1543,10 +1544,15 @@ actor LastWaveOnlineService {
         let now = Date()
         let signedIn = isYouTubeSignedIn
         var baseOrder: [Int] = []
-        if Self.directClients.indices.contains(preferredClientIndex) {
+        if signedIn, let webIdx = Self.directClients.firstIndex(where: { $0.supportsAuthenticated }) {
+            // When signed in, try authenticated WEB_REMIX first so user session unlocks age-restricted / bot-checked tracks
+            baseOrder.append(webIdx)
+        }
+        if Self.directClients.indices.contains(preferredClientIndex),
+           !baseOrder.contains(preferredClientIndex) {
             baseOrder.append(preferredClientIndex)
         }
-        for idx in Self.directClients.indices where idx != preferredClientIndex {
+        for idx in Self.directClients.indices where !baseOrder.contains(idx) {
             baseOrder.append(idx)
         }
 
@@ -2382,7 +2388,7 @@ actor LastWaveOnlineService {
         if let deviceMake = client.deviceMake { clientObj["deviceMake"] = deviceMake }
         if let deviceModel = client.deviceModel { clientObj["deviceModel"] = deviceModel }
         if let sdk = client.androidSdkVersion { clientObj["androidSdkVersion"] = sdk }
-        if let visitorData, !visitorData.isEmpty {
+        if client.supportsAuthenticated, let visitorData, !visitorData.isEmpty {
             clientObj["visitorData"] = visitorData
         }
 

@@ -433,7 +433,7 @@ final class AccountSyncService {
 struct AccountLoginSheet: View {
     let provider: AccountSyncService.Provider
     @Environment(\.dismiss) private var dismiss
-    @State private var statusText = "Sign in below, then click Verify & Connect."
+    @State private var statusText = "Sign in below — we'll connect automatically once signed in."
 
     var body: some View {
         VStack(spacing: 0) {
@@ -465,24 +465,79 @@ struct AccountLoginSheet: View {
             }
             .padding(14)
 
+            if provider == .youtubeMusic {
+                HStack(spacing: 8) {
+                    Image(systemName: "lock.shield.fill")
+                        .foregroundStyle(Color.appleMusicRed)
+                    Text("Your YouTube Music session cookie is stored only in Apple Keychain (never UserDefaults) and sent solely to youtube.com / music.youtube.com.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(Color.primary.opacity(0.04))
+            }
+
             Divider()
 
-            AccountAuthWebView(url: provider.loginURL)
-                .frame(minWidth: 680, minHeight: 520)
+            AccountAuthWebView(url: provider.loginURL) { cookies in
+                if AccountSyncService.shared.completeLogin(provider: provider, cookies: cookies) {
+                    dismiss()
+                }
+            }
+            .frame(minWidth: 680, minHeight: 520)
         }
     }
 }
 
 private struct AccountAuthWebView: NSViewRepresentable {
     let url: URL
+    let onCookiesDetected: ([HTTPCookie]) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onCookiesDetected: onCookiesDetected)
+    }
 
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         let webView = WKWebView(frame: .zero, configuration: config)
+        webView.navigationDelegate = context.coordinator
+        webView.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
         webView.load(URLRequest(url: url))
         return webView
     }
 
     func updateNSView(_ nsView: WKWebView, context: Context) {}
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        let onCookiesDetected: ([HTTPCookie]) -> Void
+        private var completed = false
+
+        init(onCookiesDetected: @escaping ([HTTPCookie]) -> Void) {
+            self.onCookiesDetected = onCookiesDetected
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            guard !completed else { return }
+            webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
+                Task { @MainActor [weak self] in
+                    guard let self, !self.completed else { return }
+                    let hasYT = cookies.contains {
+                        ($0.domain.contains("youtube.com") || $0.domain.contains("google.com"))
+                        && ($0.name == "SAPISID" || $0.name == "__Secure-3PAPISID")
+                        && !$0.value.isEmpty
+                    }
+                    let hasSP = cookies.contains {
+                        $0.domain.contains("spotify.com") && $0.name == "sp_dc" && !$0.value.isEmpty
+                    }
+                    if hasYT || hasSP {
+                        self.completed = true
+                        self.onCookiesDetected(cookies)
+                    }
+                }
+            }
+        }
+    }
 }
