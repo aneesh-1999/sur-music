@@ -47,17 +47,38 @@ final class AccountSyncService {
 
     private init() {
         let defaults = UserDefaults.standard
-        self.ytCookieHeader = defaults.string(forKey: Keys.ytCookie) ?? ""
-        self.ytSapisid = defaults.string(forKey: Keys.ytSapisid) ?? ""
+
+        // Migrate any legacy UserDefaults cookies into Apple Keychain and purge UserDefaults immediately
+        if let legacyYTCookie = defaults.string(forKey: Keys.ytCookie), !legacyYTCookie.isEmpty {
+            KeychainStore.save(legacyYTCookie, account: Keys.ytCookie)
+            defaults.removeObject(forKey: Keys.ytCookie)
+        }
+        if let legacyYTSapisid = defaults.string(forKey: Keys.ytSapisid), !legacyYTSapisid.isEmpty {
+            KeychainStore.save(legacyYTSapisid, account: Keys.ytSapisid)
+            defaults.removeObject(forKey: Keys.ytSapisid)
+        }
+        if let legacySPCookie = defaults.string(forKey: Keys.spCookie), !legacySPCookie.isEmpty {
+            KeychainStore.save(legacySPCookie, account: Keys.spCookie)
+            defaults.removeObject(forKey: Keys.spCookie)
+        }
+
+        self.ytCookieHeader = KeychainStore.load(account: Keys.ytCookie) ?? ""
+        self.ytSapisid = KeychainStore.load(account: Keys.ytSapisid) ?? ""
         self.ytMusicAccountLabel = defaults.string(forKey: Keys.ytAccount) ?? ""
         self.ytMusicConnected = !ytCookieHeader.isEmpty && !ytSapisid.isEmpty
 
-        self.spotifyCookieHeader = defaults.string(forKey: Keys.spCookie) ?? ""
+        self.spotifyCookieHeader = KeychainStore.load(account: Keys.spCookie) ?? ""
         self.spotifyAccountLabel = defaults.string(forKey: Keys.spAccount) ?? ""
         self.spotifyConnected = !spotifyCookieHeader.isEmpty
 
         if let ts = defaults.object(forKey: Keys.lastSyncDate) as? Double {
             self.lastSyncedAt = Date(timeIntervalSince1970: ts)
+        }
+
+        let initialCookie = ytMusicConnected ? ytCookieHeader : nil
+        let initialSapisid = ytMusicConnected ? ytSapisid : nil
+        Task {
+            await LastWaveOnlineService.shared.updateYouTubeAuth(cookie: initialCookie, sapisid: initialSapisid)
         }
     }
 
@@ -75,11 +96,14 @@ final class AccountSyncService {
             ytCookieHeader = header
             ytSapisid = sapisidCookie.value
             ytMusicConnected = true
-            ytMusicAccountLabel = "Signed In"
-            UserDefaults.standard.set(header, forKey: Keys.ytCookie)
-            UserDefaults.standard.set(ytSapisid, forKey: Keys.ytSapisid)
+            ytMusicAccountLabel = "Signed In (Keychain)"
+            KeychainStore.save(header, account: Keys.ytCookie)
+            KeychainStore.save(ytSapisid, account: Keys.ytSapisid)
             UserDefaults.standard.set(ytMusicAccountLabel, forKey: Keys.ytAccount)
-            syncStatusMessage = "Connected to YouTube Music."
+            syncStatusMessage = "Connected to YouTube Music (saved in Keychain)."
+            Task {
+                await LastWaveOnlineService.shared.updateYouTubeAuth(cookie: header, sapisid: sapisidCookie.value)
+            }
             return true
 
         case .spotify:
@@ -90,10 +114,10 @@ final class AccountSyncService {
             let header = spCookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
             spotifyCookieHeader = header
             spotifyConnected = true
-            spotifyAccountLabel = "Signed In"
-            UserDefaults.standard.set(header, forKey: Keys.spCookie)
+            spotifyAccountLabel = "Signed In (Keychain)"
+            KeychainStore.save(header, account: Keys.spCookie)
             UserDefaults.standard.set(spotifyAccountLabel, forKey: Keys.spAccount)
-            syncStatusMessage = "Connected to Spotify."
+            syncStatusMessage = "Connected to Spotify (saved in Keychain)."
             return true
         }
     }
@@ -105,13 +129,19 @@ final class AccountSyncService {
             ytSapisid = ""
             ytMusicConnected = false
             ytMusicAccountLabel = ""
+            KeychainStore.delete(account: Keys.ytCookie)
+            KeychainStore.delete(account: Keys.ytSapisid)
             UserDefaults.standard.removeObject(forKey: Keys.ytCookie)
             UserDefaults.standard.removeObject(forKey: Keys.ytSapisid)
             UserDefaults.standard.removeObject(forKey: Keys.ytAccount)
+            Task {
+                await LastWaveOnlineService.shared.updateYouTubeAuth(cookie: nil, sapisid: nil)
+            }
         case .spotify:
             spotifyCookieHeader = ""
             spotifyConnected = false
             spotifyAccountLabel = ""
+            KeychainStore.delete(account: Keys.spCookie)
             UserDefaults.standard.removeObject(forKey: Keys.spCookie)
             UserDefaults.standard.removeObject(forKey: Keys.spAccount)
         }

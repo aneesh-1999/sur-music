@@ -730,11 +730,11 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("YouTube Music")
+                                Text("YouTube Music (Optional)")
                                     .font(.system(size: 14, weight: .semibold))
                                 Text(accountSync.ytMusicConnected
-                                     ? "Connected · Syncs library playlists & bidirectional Likes"
-                                     : "Sign in to sync your YouTube Music playlists and Likes")
+                                     ? "Connected · Cookies stored in Apple Keychain; unlocks age-restricted & Premium audio plus library sync"
+                                     : "Optional sign-in for age-restricted songs, Premium audio, and library sync. Cookies are stored only in Apple Keychain (never UserDefaults) and sent solely to youtube.com / music.youtube.com.")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
