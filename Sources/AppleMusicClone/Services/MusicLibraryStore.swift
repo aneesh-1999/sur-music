@@ -299,27 +299,30 @@ final class MusicLibraryStore {
                 req.setValue(v, forHTTPHeaderField: k)
             }
 
-            let (tempURL, response) = try await URLSession.shared.download(for: req)
-            if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-                throw URLError(.badServerResponse)
-            }
-
             let destination = downloadsDirectory.appendingPathComponent("\(videoId).m4a")
             if FileManager.default.fileExists(atPath: destination.path) {
                 try? FileManager.default.removeItem(at: destination)
             }
-            try FileManager.default.moveItem(at: tempURL, to: destination)
+
+            if resolved.url.pathExtension.lowercased() == "m3u8" || resolved.url.absoluteString.contains(".m3u8") {
+                try await exportHLSStream(url: resolved.url, headers: resolved.headers, to: destination)
+            } else if resolved.url.host?.contains("googlevideo.com") == true {
+                try await downloadChunkedRangeStream(url: resolved.url, headers: resolved.headers, to: destination)
+            } else {
+                let (tempURL, response) = try await URLSession.shared.download(for: req)
+                if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                    throw URLError(.badServerResponse)
+                }
+                try FileManager.default.moveItem(at: tempURL, to: destination)
+            }
 
             var fetchedArtworkData: Data? = saved.artworkData
             if fetchedArtworkData == nil, let artURL = saved.artworkURL {
                 fetchedArtworkData = try? await URLSession.shared.data(from: artURL).0
             }
 
-            // Embed MP4 metadata tags (title, artist, album, artwork) via passthrough export
-            await embedMP4Metadata(at: destination, track: saved, artworkData: fetchedArtworkData)
-
-            // Save sibling .lrc lyrics sidecar for offline playback
-            await saveSidecarLRC(for: saved, videoId: videoId)
+            // Embed MP4 metadata tags with a strict timeout so AVAssetExportSession can never hang the download
+            await embedMP4MetadataWithTimeout(at: destination, track: saved, artworkData: fetchedArtworkData)
 
             if let idx = tracks.firstIndex(where: { $0.id == saved.id }) {
                 tracks[idx].localFileURL = destination
@@ -329,8 +332,110 @@ final class MusicLibraryStore {
                 }
                 save()
             }
+
+            // Save sibling .lrc lyrics sidecar asynchronously without blocking download completion
+            Task { [weak self] in
+                await self?.saveSidecarLRC(for: saved, videoId: videoId)
+            }
         } catch {
             downloadErrorMessage = "Failed to download \"\(track.title)\": \(error.localizedDescription)"
+        }
+    }
+
+    /// LastWave-native style bounded chunked range downloader (<= 512 KB chunks) for googlevideo.com streams.
+    private func downloadChunkedRangeStream(
+        url: URL,
+        headers: [String: String],
+        to destination: URL
+    ) async throws {
+        let chunkSize = 512 * 1024 // 512 KB
+        let cfg = URLSessionConfiguration.default
+        cfg.timeoutIntervalForRequest = 15
+        cfg.timeoutIntervalForResource = 120
+        let session = URLSession(configuration: cfg)
+
+        // Probe first chunk (0..<512KB) to discover total Content-Range length
+        var firstReq = URLRequest(url: url)
+        firstReq.timeoutInterval = 15
+        for (k, v) in headers { firstReq.setValue(v, forHTTPHeaderField: k) }
+        firstReq.setValue("bytes=0-\(chunkSize - 1)", forHTTPHeaderField: "Range")
+
+        let (firstData, firstResp) = try await session.data(for: firstReq)
+        guard let http = firstResp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+
+        FileManager.default.createFile(atPath: destination.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: destination)
+        defer { try? handle.close() }
+        try handle.write(contentsOf: firstData)
+
+        // Parse total length from Content-Range: bytes 0-524287/3456789
+        var totalBytes: Int64?
+        if let cr = http.value(forHTTPHeaderField: "Content-Range"),
+           let slashIdx = cr.lastIndex(of: "/"),
+           let parsedTotal = Int64(cr[cr.index(after: slashIdx)...]) {
+            totalBytes = parsedTotal
+        }
+
+        // If server returned 200 full body (not 206 partial), we're already done
+        if http.statusCode == 200 || totalBytes == nil {
+            return
+        }
+
+        var offset = Int64(firstData.count)
+        let targetTotal = totalBytes ?? offset
+        while offset < targetTotal {
+            try Task.checkCancellation()
+            let end = min(offset + Int64(chunkSize) - 1, targetTotal - 1)
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 15
+            for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+            req.setValue("bytes=\(offset)-\(end)", forHTTPHeaderField: "Range")
+
+            let (chunkData, chunkResp) = try await session.data(for: req)
+            guard let chunkHTTP = chunkResp as? HTTPURLResponse,
+                  (200...299).contains(chunkHTTP.statusCode),
+                  !chunkData.isEmpty else {
+                throw URLError(.cannotLoadFromNetwork)
+            }
+            try handle.write(contentsOf: chunkData)
+            offset += Int64(chunkData.count)
+        }
+    }
+
+    private func exportHLSStream(url: URL, headers: [String: String], to destination: URL) async throws {
+        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+        guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else {
+            throw URLError(.cannotCreateFile)
+        }
+        export.outputURL = destination
+        export.outputFileType = .m4a
+        await export.export()
+        if export.status != .completed {
+            throw export.error ?? URLError(.cannotCreateFile)
+        }
+    }
+
+    private func embedMP4MetadataWithTimeout(at fileURL: URL, track: Track, artworkData: Data?) async {
+        // Only run passthrough tagging on valid MP4/M4A files (starts with ftyp box)
+        guard let fh = try? FileHandle(forReadingFrom: fileURL),
+              let header = try? fh.read(upToCount: 12) else {
+            return
+        }
+        try? fh.close()
+        let isMP4 = header.count >= 8 && String(data: header[4..<8], encoding: .ascii) == "ftyp"
+        guard isMP4 else { return }
+
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                await self.embedMP4Metadata(at: fileURL, track: track, artworkData: artworkData)
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: 8_000_000_000)
+            }
+            _ = await group.next()
+            group.cancelAll()
         }
     }
 
