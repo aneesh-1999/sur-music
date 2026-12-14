@@ -98,7 +98,7 @@ struct SettingsView: View {
                                                 .overlay(
                                                     Circle().stroke(.white.opacity(0.35), lineWidth: 0.8)
                                                 )
-                                            Text(style.rawValue)
+                                            Text(style.displayName)
                                                 .font(.system(size: 11.5, weight: .semibold))
                                                 .foregroundStyle(isSelected ? .white : .primary)
                                         }
@@ -200,36 +200,51 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("App Accent Color")
                                 .font(.system(size: 14, weight: .semibold))
-                            HStack(spacing: 10) {
-                                ForEach(AccentTheme.allCases) { theme in
-                                    let isSelected = preferences.accentTheme == theme
-                                    Button {
-                                        withAnimation(.easeInOut(duration: 0.2)) {
-                                            preferences.accentTheme = theme
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 10) {
+                                    ForEach(AccentTheme.allCases) { theme in
+                                        let isSelected = preferences.accentTheme == theme
+                                        Button {
+                                            withAnimation(.easeInOut(duration: 0.2)) {
+                                                preferences.accentTheme = theme
+                                            }
+                                        } label: {
+                                            HStack(spacing: 7) {
+                                                Circle()
+                                                    .fill(theme.color.gradient)
+                                                    .frame(width: 14, height: 14)
+                                                    .overlay(
+                                                        Circle().stroke(.white.opacity(0.45), lineWidth: 0.8)
+                                                    )
+                                                Text(theme.rawValue)
+                                                    .font(.system(size: 11.5, weight: .semibold))
+                                                    .foregroundStyle(isSelected ? .white : .primary)
+                                            }
+                                            .padding(.horizontal, 11)
+                                            .padding(.vertical, 6)
+                                            .background(
+                                                Capsule()
+                                                    .fill(isSelected ? theme.color : Color.primary.opacity(0.08))
+                                            )
                                         }
-                                    } label: {
-                                        HStack(spacing: 7) {
-                                            Circle()
-                                                .fill(theme.color.gradient)
-                                                .frame(width: 14, height: 14)
-                                                .overlay(
-                                                    Circle().stroke(.white.opacity(0.45), lineWidth: 0.8)
-                                                )
-                                            Text(theme.rawValue)
-                                                .font(.system(size: 11.5, weight: .semibold))
-                                                .foregroundStyle(isSelected ? .white : .primary)
-                                        }
-                                        .padding(.horizontal, 11)
-                                        .padding(.vertical, 6)
-                                        .background(
-                                            Capsule()
-                                                .fill(isSelected ? theme.color : Color.primary.opacity(0.08))
-                                        )
+                                        .buttonStyle(.plain)
                                     }
-                                    .buttonStyle(.plain)
                                 }
                             }
                         }
+
+                        Divider().opacity(0.4)
+
+                        Toggle(isOn: $preferences.artworkThemingEnabled) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Artwork-Based Theming")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text("Tint window backgrounds from the active track's artwork")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .tint(Color.appleMusicRed)
 
                         Divider().opacity(0.4)
 
