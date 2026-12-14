@@ -208,8 +208,18 @@ final class AccountSyncService {
 
         var importedTracksCount = 0
         if let likedTracks = await fetchYouTubeMusicBrowseTracks(browseId: "FEmusic_liked_videos") {
+            for t in likedTracks {
+                _ = library.addOnlineTrack(t, favorite: true)
+            }
             let added = mergePlaylist(name: "YouTube Music Liked Songs", tracks: likedTracks, into: library)
             importedTracksCount += added
+        }
+
+        if let historyTracks = await fetchYouTubeMusicBrowseTracks(browseId: "FEmusic_history") {
+            for t in historyTracks.prefix(30).reversed() {
+                let stored = library.addOnlineTrack(t)
+                library.recordPlayback(of: stored)
+            }
         }
 
         if let playlists = await fetchYouTubeMusicPlaylists() {
