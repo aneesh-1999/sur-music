@@ -949,7 +949,7 @@
           <button class="pill quiet" type="button" data-open-sheet="ios">Install on iPhone</button>
           <a class="pill quiet" href="#tour">Take the tour</a>
         </div>
-        <p class="small-print">Free &amp; open source · macOS 14+ (v1.3.0) &amp; iOS 17.0+ / iOS 26+ Liquid Glass (v1.1.0)</p>
+        <p class="small-print">Free &amp; open source · macOS 14+ (v1.4.0) &amp; iOS 17.0+ / iOS 26+ Liquid Glass (v1.2.0)</p>
       </div>
 
       <div class="hero-card" aria-label="Interactive Now Playing Preview">
@@ -1277,7 +1277,7 @@
           <h3>macOS Install Guide</h3>
           <p>Download the universal <code>.dmg</code>, drag <strong>Sur Music.app</strong> to Applications, and if macOS Gatekeeper warns on first launch, Right-Click → <strong>Open</strong> (or run <code>xattr -cr "/Applications/Sur Music.app"</code>).</p>
           <div class="btn-row">
-            <a class="pill primary small" href="https://github.com/aneesh-1999/sur-music/releases/download/v1.3.0/SurMusic-v1.3.0-macOS.dmg">Download DMG</a>
+            <a class="pill primary small" href="https://github.com/aneesh-1999/sur-music/releases/download/v1.4.0/SurMusic-v1.4.0-macOS.dmg">Download DMG</a>
             <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music#readme">macOS README</a>
           </div>
         </div>
@@ -1286,7 +1286,7 @@
           <h3>iPhone Install (.IPA or Xcode)</h3>
           <p>Download the unsigned <code>.ipa</code> to sideload via <strong>AltStore</strong>, <strong>SideStore</strong>, <strong>Sideloadly</strong>, or <strong>TrollStore</strong> — or clone the repo and build with your <strong>Personal Team</strong> in Xcode (free Apple ID, 7-day refresh).</p>
           <div class="btn-row">
-            <a class="pill primary small" href="https://github.com/aneesh-1999/sur-music-ios/releases/download/v1.1.0/SurMusic-v1.1.0-iOS-unsigned.ipa">Download .IPA (Unsigned)</a>
+            <a class="pill primary small" href="https://github.com/aneesh-1999/sur-music-ios/releases/download/v1.2.0/SurMusic-v1.2.0-iOS-unsigned.ipa">Download .IPA (Unsigned)</a>
             <button class="pill quiet small" type="button" data-open-sheet="ios">Step-by-Step Guide</button>
             <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music-ios#readme">iOS README</a>
           </div>
@@ -1320,26 +1320,38 @@
       <div class="release-list">
         <div class="glass-card">
           <div class="release-head">
-            <h3>Sur Music for iOS — v1.1.0</h3>
+            <h3>Sur Music for iOS — v1.2.0</h3>
             <span class="tag">Latest iOS Release</span>
           </div>
           <ul>
-            <li><strong>Unified DesignSystem Across Every Screen:</strong> Shared <code>SurTokens</code> (20pt margins, continuous corner radii, spring &amp; press motion), <code>SurAmbientPaletteBackground</code> artwork-tinted washes, <code>SurSurfaceCard</code> layers, <code>SurSectionHeader</code>, and full Dark/Light mode, Dynamic Type, Reduce Motion, and Devanagari support.</li>
-            <li><strong>Redesigned Home, Library, Search, Onboarding &amp; Settings:</strong> Home with collapsing greeting header, pinned voice Search pill, featured Hero card, 2-column Quick Picks with animated playing bars, Mood chips, Made for You mixes &amp; Trending charts; Library with filter pill chips &amp; sort; Wrapped-style Stats with Swift Charts &amp; Share cards; Account &amp; Settings with profile stats card &amp; one-tap Artwork &amp; Bio cache clearing.</li>
-            <li><strong>Interactive Now Playing &amp; Up Next History:</strong> Swipe down over the live app from any mode (Artwork, Video, Lyrics, Up Next) into the Mini Player pill; pull up in Up Next to reveal listening History with haptic snap-back to the current song, Continue Playing queue, drag-to-reorder, swipe-to-remove, and Shuffle / Repeat / Autoplay pills.</li>
-            <li><strong>Karaoke Lyrics, Audio Output Badge &amp; Three-Dot Menu:</strong> Matched-geometry Artwork ↔ Lyrics transition, 60/120fps word-by-word lyrics with distance blur, instrumental dots, auto full-screen mode with tap-to-exit, live AirPods / AirPlay route picker with device name, and a full three-dot action menu.</li>
-            <li><strong>Verified Artist Pages &amp; About Bios:</strong> Real YouTube Music <code>artistId</code> tracking with verified fallback matching (including Nepali/Devanagari artists) and an Apple Music-style About card powered by YouTube Music, Wikipedia, and MusicBrainz with disk caching.</li>
+            <li><strong>Home Screen Widgets (WidgetKit):</strong> Added <strong>Now Playing</strong> (Small &amp; Medium) and <strong>Quick Picks</strong> (Medium &amp; Large) widgets with deep-link playback (<code>surmusic://</code>) and shared Keychain Access Group sync.</li>
+            <li><strong>Reliable Streaming &amp; Instant Preloading:</strong> Per-client cooldowns, 429 jittered backoff, 14s timeout, <code>resolve_url</code> + alternate search + JioSaavn fallback, Keychain YouTube Music sign-in, and parallel 3-track preloading for instant Next/Next/Next skips.</li>
+            <li><strong>Studio Audio DSP:</strong> 15-band parametric EQ with AutoEQ / APO import, Smart Automix S-curve crossfade, loudness normalization, and tempo/pitch + Skip Silence playback.</li>
+            <li><strong>Offline Downloads &amp; Playlist Importer:</strong> Chunked Range downloads with embedded MP4 metadata &amp; <code>.lrc</code> lyric sidecars, YouTube Music history &amp; likes sync, and public Spotify / Apple Music playlist importing.</li>
+            <li><strong>Pure Black (OLED) &amp; Expanded Palettes:</strong> Added 7 accent palettes, Pure Black OLED surface mode, Artwork-Based Theming toggle, and Haptic Feedback toggle.</li>
           </ul>
           <div class="btn-row">
-            <a class="pill primary small" href="https://github.com/aneesh-1999/sur-music-ios/releases/download/v1.1.0/SurMusic-v1.1.0-iOS-unsigned.ipa">Download .IPA (v1.1.0)</a>
+            <a class="pill primary small" href="https://github.com/aneesh-1999/sur-music-ios/releases/download/v1.2.0/SurMusic-v1.2.0-iOS-unsigned.ipa">Download .IPA (v1.2.0)</a>
             <button class="pill quiet small" type="button" data-open-sheet="ios">Install Guide</button>
-            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music-ios/releases/tag/v1.1.0">Release Notes</a>
+            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music-ios/releases/tag/v1.2.0">Release Notes</a>
             <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music-ios">GitHub</a>
           </div>
 
           <details class="older" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)">
-            <summary>Older iOS Versions (v1.0.0) ▾</summary>
+            <summary>Older iOS Versions (v1.1.0, v1.0.0) ▾</summary>
             <div style="margin-top:12px;display:grid;gap:14px">
+              <div>
+                <div class="release-head">
+                  <strong style="font-size:15.5px">Sur Music for iOS — v1.1.0</strong>
+                  <span class="tag">v1.1.0</span>
+                </div>
+                <ul>
+                  <li>Unified <code>DesignSystem</code> across Home, Library, Search, Stats, Settings, and Onboarding; interactive Now Playing swipe-down &amp; Up Next History; 60/120fps karaoke lyrics; and verified Artist About bios.</li>
+                </ul>
+                <div class="btn-row">
+                  <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music-ios/releases/tag/v1.1.0">v1.1.0 Release &amp; Downloads</a>
+                </div>
+              </div>
               <div>
                 <div class="release-head">
                   <strong style="font-size:15.5px">Sur Music for iOS — v1.0.0</strong>
@@ -1355,22 +1367,36 @@
 
         <div class="glass-card">
           <div class="release-head">
-            <h3>Sur Music for macOS — v1.3.0</h3>
+            <h3>Sur Music for macOS — v1.4.0</h3>
             <span class="tag">Latest Mac Release</span>
           </div>
           <ul>
-            <li>Hybrid 1080p–4K synced music videos (native HLS + clean YouTube IFrame + custom link), LastWave word-synced lyrics with Romanization &amp; Translation, and Discord Rich Presence.</li>
-            <li>Parallel stream racing, startup &amp; artwork pre-warming, macOS 26+ native Liquid Glass Home, UI Zoom, Mini-Player layouts, Loudness Normalization, Skip Silence, and YouTube Music / Spotify sync.</li>
+            <li><strong>Unified Mac DesignSystem &amp; Collapsible Sidebar:</strong> Redesigned window &amp; sidebar rail, floating glass player bar, wide expanded player, 7 accent palettes, Pure Black (OLED) mode, Artwork-Based Theming toggle, and App Icon picker.</li>
+            <li><strong>Reliable Streaming &amp; Instant Skips:</strong> Per-client cooldowns, 429 backoff, Keychain YouTube Music sign-in, diagnostics log export, parallel 3-track preloading, and fixed chunked Range offline downloads with embedded MP4 tags &amp; <code>.lrc</code> sidecars.</li>
+            <li><strong>Audio &amp; Video Upgrades:</strong> 15-band parametric EQ with AutoEQ import, Smart Automix crossfade, CoreAudio output device &amp; sample-rate selector, and reliable Smooth (AVPlayer) / HD (YouTube) video switching.</li>
+            <li><strong>Lyrics, Sync &amp; Discovery:</strong> Unified live-clock word/line lyric timing with per-track offsets, quote card sharing, Video &amp; Playlist search filters, and YouTube Music / Spotify / Apple Music playlist sync &amp; import.</li>
           </ul>
           <div class="btn-row">
-            <a class="pill primary small" href="https://github.com/aneesh-1999/sur-music/releases/download/v1.3.0/SurMusic-v1.3.0-macOS.dmg">Download .DMG (v1.3.0)</a>
-            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music/releases/download/v1.3.0/SurMusic-v1.3.0-macOS.zip">Download .ZIP</a>
-            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music/releases/tag/v1.3.0">Release Notes</a>
+            <a class="pill primary small" href="https://github.com/aneesh-1999/sur-music/releases/download/v1.4.0/SurMusic-v1.4.0-macOS.dmg">Download .DMG (v1.4.0)</a>
+            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music/releases/download/v1.4.0/SurMusic-v1.4.0-macOS.zip">Download .ZIP</a>
+            <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music/releases/tag/v1.4.0">Release Notes</a>
           </div>
 
           <details class="older" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)">
-            <summary>Older Versions &amp; Changelogs (v1.2.0, v1.1.0, v1.0.0) ▾</summary>
+            <summary>Older Versions &amp; Changelogs (v1.3.0, v1.2.0, v1.1.0, v1.0.0) ▾</summary>
             <div style="margin-top:12px;display:grid;gap:14px">
+              <div>
+                <div class="release-head">
+                  <strong style="font-size:15.5px">Sur Music for macOS — v1.3.0</strong>
+                  <span class="tag">v1.3.0</span>
+                </div>
+                <ul>
+                  <li>Hybrid 1080p–4K synced music videos, LastWave word-synced lyrics with Romanization &amp; Translation, Discord Rich Presence, parallel stream racing, and macOS 26+ Liquid Glass UI.</li>
+                </ul>
+                <div class="btn-row">
+                  <a class="pill quiet small" href="https://github.com/aneesh-1999/sur-music/releases/tag/v1.3.0">v1.3.0 Release &amp; Downloads</a>
+                </div>
+              </div>
               <div>
                 <div class="release-head">
                   <strong style="font-size:15.5px">Sur Music for macOS — v1.2.0</strong>
@@ -1429,7 +1455,7 @@
 
           <div class="creator-code">
             <span style="color:#f472b6">let</span> creator = <span style="color:#34d399">"Aneesh Dallakoti"</span><br/>
-            <span style="color:#f472b6">let</span> ecosystem = [<span style="color:#38bdf8">"Sur Music macOS v1.3.0"</span>, <span style="color:#38bdf8">"Sur Music iOS v1.0.0"</span>]<br/>
+            <span style="color:#f472b6">let</span> ecosystem = [<span style="color:#38bdf8">"Sur Music macOS v1.4.0"</span>, <span style="color:#38bdf8">"Sur Music iOS v1.2.0"</span>]<br/>
             <span style="color:#f472b6">let</span> stack = [<span style="color:#fbbf24">"SwiftUI"</span>, <span style="color:#fbbf24">"AppKit"</span>, <span style="color:#fbbf24">"AVFoundation"</span>]
           </div>
 
@@ -1490,8 +1516,8 @@
       </div>
 
       <div class="sheet-tabs">
-        <button class="chip active" type="button" data-sheet-tab="mac">macOS (v1.3.0)</button>
-        <button class="chip" type="button" data-sheet-tab="ios">iPhone / iOS (v1.1.0)</button>
+        <button class="chip active" type="button" data-sheet-tab="mac">macOS (v1.4.0)</button>
+        <button class="chip" type="button" data-sheet-tab="ios">iPhone / iOS (v1.2.0)</button>
       </div>
 
       <div id="sheet-mac">
@@ -1499,13 +1525,13 @@
           <strong>Requirements:</strong> A MacBook, iMac, or Mac mini running <strong>macOS 14 Sonoma or newer</strong> (works on both Apple Silicon M1–M4 and Intel Macs) and ~150 MB of free space.
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px">
-          <a class="pill primary" href="https://github.com/aneesh-1999/sur-music/releases/download/v1.3.0/SurMusic-v1.3.0-macOS.dmg">Download .DMG (v1.3.0)</a>
-          <a class="pill quiet" href="https://github.com/aneesh-1999/sur-music/releases/download/v1.3.0/SurMusic-v1.3.0-macOS.zip">Download .ZIP</a>
+          <a class="pill primary" href="https://github.com/aneesh-1999/sur-music/releases/download/v1.4.0/SurMusic-v1.4.0-macOS.dmg">Download .DMG (v1.4.0)</a>
+          <a class="pill quiet" href="https://github.com/aneesh-1999/sur-music/releases/download/v1.4.0/SurMusic-v1.4.0-macOS.zip">Download .ZIP</a>
           <a class="pill quiet" href="https://github.com/aneesh-1999/sur-music/releases">All Releases</a>
         </div>
         <strong style="display:block;font-size:14.5px;margin-bottom:8px">Step-by-Step Install Guide</strong>
         <ol style="padding-left:18px;font-size:13.5px;color:var(--muted);display:grid;gap:7px;margin-bottom:14px">
-          <li>Click <strong>Download .DMG (v1.3.0)</strong> above and double-click the file in your <strong>Downloads</strong> folder.</li>
+          <li>Click <strong>Download .DMG (v1.4.0)</strong> above and double-click the file in your <strong>Downloads</strong> folder.</li>
           <li>Drag the <strong>Sur Music</strong> icon into the <strong>Applications</strong> folder inside the window.</li>
           <li>Open your <strong>Applications</strong> folder, <strong>Right-click (or Control-click) Sur Music</strong>, and choose <strong>Open</strong>, then click <strong>Open</strong> again. <em>(You only need to do this once.)</em></li>
         </ol>
@@ -1526,14 +1552,14 @@
 
         <strong style="display:block;font-size:15px;margin-bottom:8px">Method 1 — Easiest (No Xcode · Mac or Windows)</strong>
         <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px">
-          <a class="pill primary" href="https://github.com/aneesh-1999/sur-music-ios/releases/download/v1.1.0/SurMusic-v1.1.0-iOS-unsigned.ipa">1. Download .IPA (v1.1.0)</a>
-          <a class="pill quiet" href="https://github.com/aneesh-1999/sur-music-ios/releases/tag/v1.1.0">Release Page</a>
+          <a class="pill primary" href="https://github.com/aneesh-1999/sur-music-ios/releases/download/v1.2.0/SurMusic-v1.2.0-iOS-unsigned.ipa">1. Download .IPA (v1.2.0)</a>
+          <a class="pill quiet" href="https://github.com/aneesh-1999/sur-music-ios/releases/tag/v1.2.0">Release Page</a>
         </div>
         <ol style="padding-left:18px;font-size:13.5px;color:var(--muted);display:grid;gap:7px;margin-bottom:18px">
           <li>Download the <strong>.IPA file</strong> above onto your Mac or Windows PC.</li>
           <li>Install a free sideloading tool on your computer: <strong>Sideloadly</strong> (easiest 1-click for Mac &amp; Windows) or <strong>AltStore / SideStore</strong>.</li>
           <li>Connect your iPhone to your computer with a cable, unlock your iPhone, and tap <strong>Trust This Computer</strong> if asked.</li>
-          <li>Open <strong>Sideloadly</strong>, drag <code>SurMusic-v1.1.0-iOS-unsigned.ipa</code> into it, type your <strong>Apple ID email</strong>, and click <strong>Start</strong>.</li>
+          <li>Open <strong>Sideloadly</strong>, drag <code>SurMusic-v1.2.0-iOS-unsigned.ipa</code> into it, type your <strong>Apple ID email</strong>, and click <strong>Start</strong>.</li>
           <li>On your iPhone, go to <strong>Settings → General → VPN &amp; Device Management</strong>, tap your Apple ID, and tap <strong>Trust</strong>.</li>
           <li>Open <strong>Sur Music</strong> on your Home Screen! <em>(Every 7 days, plug in or use Wi-Fi refresh to keep it active.)</em></li>
         </ol>
