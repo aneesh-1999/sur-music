@@ -1704,7 +1704,7 @@ struct OnlineSearchView: View {
                                         ForEach(results) { track in
                                             OnlineTrackRow(
                                                 track: track,
-                                                contextTracks: results,
+                                                contextTracks: [track],
                                                 player: player,
                                                 library: library
                                             )
@@ -1764,7 +1764,7 @@ struct OnlineSearchView: View {
                                         ForEach(videos) { track in
                                             OnlineTrackRow(
                                                 track: track,
-                                                contextTracks: videos,
+                                                contextTracks: [track],
                                                 player: player,
                                                 library: library
                                             )
@@ -1920,7 +1920,7 @@ struct OnlineSearchView: View {
 
                 HStack(spacing: 16) {
                     Button {
-                        player.play(track: top, in: results)
+                        player.play(track: top, in: [top])
                     } label: {
                         ArtworkView(data: top.artworkData, artworkURL: top.artworkURL, cornerRadius: 12, shadowRadius: 8)
                             .frame(width: 78, height: 78)
@@ -1929,7 +1929,7 @@ struct OnlineSearchView: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         Button {
-                            player.play(track: top, in: results)
+                            player.play(track: top, in: [top])
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(top.title)
@@ -1946,7 +1946,7 @@ struct OnlineSearchView: View {
 
                         HStack(spacing: 10) {
                             Button {
-                                player.play(track: top, in: results)
+                                player.play(track: top, in: [top])
                             } label: {
                                 Label("Play", systemImage: "play.fill")
                                     .font(.system(size: 12, weight: .semibold))
