@@ -775,15 +775,30 @@ struct ExpandedNowPlayingView: View {
         }
     }
 
+    @State private var queueSavedNotice = false
+
     private var upNextPanel: some View {
         let historyItems = Array(library.recentlyPlayed.filter { $0.id != player.currentTrack?.id }.prefix(8))
         return VStack(alignment: .leading, spacing: 0) {
-            HStack {
+            HStack(spacing: 10) {
                 Text("Up Next")
                     .font(.headline)
                     .foregroundStyle(.white)
                 Spacer()
                 if !player.upNext.isEmpty {
+                    Button(queueSavedNotice ? "Saved ✓" : "Save Playlist") {
+                        let baseTitle = player.currentTrack?.title ?? "Up Next"
+                        let allTracks = (player.currentTrack.map { [$0] } ?? []) + player.upNext
+                        library.saveQueueAsPlaylist(name: "\(baseTitle) Radio", tracks: allTracks)
+                        queueSavedNotice = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                            queueSavedNotice = false
+                        }
+                    }
+                    .buttonStyle(SurPressScaleButtonStyle())
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.82))
+
                     Button("Clear") {
                         player.clearQueue()
                     }

@@ -10,11 +10,17 @@ struct EqualizerView: View {
     @State private var importName = ""
     @State private var importText = ""
     @State private var importError: String?
+    @State private var headphoneSearch = ""
 
     private var activePresets: [EQPreset] {
         switch selectedCategory {
         case .sound: return EqualizerEngine.soundPresets
-        case .headphone: return EqualizerEngine.headphonePresets
+        case .headphone:
+            let q = headphoneSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !q.isEmpty else { return EqualizerEngine.headphonePresets }
+            return EqualizerEngine.headphonePresets.filter {
+                $0.name.lowercased().contains(q) || $0.subtitle.lowercased().contains(q)
+            }
         case .imported: return eq.customPresets
         }
     }
@@ -107,6 +113,30 @@ struct EqualizerView: View {
                     .buttonStyle(.plain)
                 }
                 Spacer()
+            }
+
+            if selectedCategory == .headphone {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    TextField("Search headphones (AirPods, Sony, Sennheiser, IEM...)", text: $headphoneSearch)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12))
+                    if !headphoneSearch.isEmpty {
+                        Button {
+                            headphoneSearch = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
 
             // Preset Pills Grid
