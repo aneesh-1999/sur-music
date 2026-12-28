@@ -301,6 +301,11 @@ struct ExpandedNowPlayingView: View {
                                         } label: {
                                             Label(selectedMode == .lyrics ? "Hide Lyrics" : "Show Lyrics", systemImage: "quote.bubble")
                                         }
+                                        Button {
+                                            showMixPopover = true
+                                        } label: {
+                                            Label("Automix & BPM", systemImage: "waveform.path.ecg")
+                                        }
                                     } label: {
                                         Image(systemName: "ellipsis")
                                             .font(.system(size: 13, weight: .semibold))
@@ -313,6 +318,13 @@ struct ExpandedNowPlayingView: View {
                                     .menuIndicator(.hidden)
                                     .fixedSize()
                                     .help("More Options")
+                                    .popover(isPresented: $showMixPopover) {
+                                        MixDetailPopover(player: player)
+                                    }
+                                }
+
+                                NowPlayingMixBadge(player: player) {
+                                    showMixPopover = true
                                 }
 
                                 // In Artwork Focus mode, show a sleek single-line "Up Next" glass pill
@@ -776,6 +788,7 @@ struct ExpandedNowPlayingView: View {
     }
 
     @State private var queueSavedNotice = false
+    @State private var showMixPopover = false
 
     private var upNextPanel: some View {
         let historyItems = Array(library.recentlyPlayed.filter { $0.id != player.currentTrack?.id }.prefix(8))
